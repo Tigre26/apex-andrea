@@ -356,3 +356,28 @@ pre { background: var(--bg); padding: .75rem; border-radius: 8px; overflow-x: au
 .lb-hl { color: var(--text); font-weight: 600; }
 .lb-count { color: var(--muted); font-weight: 600; }
 .lb-pow { min-width: 3.4rem; text-align: right; }
+
+/* Elenco dei passaggi: una riga compatta per passaggio */
+.leaderboard { gap: .4rem; }
+.leaderboard li.lb-item { display: flex; align-items: stretch; gap: 0; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.leaderboard li.lb-item.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.leaderboard .lb-row { flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: .7rem; align-items: center; padding: .55rem .2rem .55rem .65rem; background: transparent; border: 0; border-radius: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.leaderboard .rank { min-width: 2.3rem; height: 1.9rem; font-size: .82rem; }
+.lb-info { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.lb-info .lb-date { font-weight: 600; font-size: .95rem; color: var(--text); white-space: nowrap; }
+.lb-info small { color: var(--muted); font-size: .8rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.leaderboard .lb-pow { min-width: 3.6rem; text-align: right; color: var(--muted); font-size: .95rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.leaderboard .lb-pow small { font-size: .75rem; }
+.leaderboard .lb-pow.lb-hl { color: var(--text); font-weight: 700; }
+.lb-info .lb-date.lb-hl { color: var(--accent); }
+.leaderboard .lb-time { font-size: 1.1rem; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; min-width: 3.4rem; }
+.leaderboard a.lb-open { display: flex; align-items: center; justify-content: center; padding: 0 .75rem 0 .5rem; background: transparent; border: 0; border-left: 1px solid var(--line); border-radius: 0; color: var(--muted); font-size: 1.4rem; }
+.leaderboard a.lb-open:hover { color: var(--text); }
+.lb-sort { margin: 1rem 0 .55rem; }
+.lb-sort .seg button { padding: .35rem .65rem; font-size: .85rem; min-height: 32px; }
+@media (max-width: 420px) {
+  .lb-sort > .muted { display: none; }
+  .lb-sort .seg { width: 100%; }
+  .lb-sort .seg button { flex: 1; }
+  .leaderboard .lb-row { gap: .55rem; padding-left: .5rem; }
+}

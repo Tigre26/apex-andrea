@@ -279,19 +279,28 @@ function sortEfforts(list: Effort[], sort: SortKey): Effort[] {
   return list;
 }
 
-function EffortRow({ e, rank, on, sort, onPick }: { e: Effort; rank: number; on: boolean; sort: SortKey; onPick: (id: string) => void }) {
-  // Potenza media del passaggio; vuoto se il passaggio non ha il misuratore.
-  const extra = e.avgPower != null ? `${e.avgPower} W` : '';
+export function EffortRow({ e, rank, on, sort, onPick }: { e: Effort; rank: number; on: boolean; sort: SortKey; onPick: (id: string) => void }) {
+  // Potenza media del passaggio; vuota se il passaggio non ha il misuratore (o lo registra a zero).
+  const pow = e.avgPower != null && e.avgPower > 0 ? e.avgPower : null;
   return (
-    <li className={on ? 'on' : ''}>
+    <li className={'lb-item' + (on ? ' on' : '')}>
       <button className="lb-row" onClick={() => onPick(e.id)} title="Mostra nel grafico">
         <span className={'rank' + (rank === 1 ? ' pr' : rank <= 3 ? ' top' : '')}>{rank === 1 ? 'PR' : `${rank}°`}</span>
-        <span className="lb-date">{shortDate(e.startTime, e.tzOffset)}</span>
-        <span className="lb-num">{kmh(e.avgSpeed)} km/h</span>
-        <span className={'lb-num lb-pow' + (sort === 'power' ? ' lb-hl' : '')}>{extra}</span>
+        <span className="lb-info">
+          <span className={'lb-date' + (sort === 'date' ? ' lb-hl' : '')}>{shortDate(e.startTime, e.tzOffset)}</span>
+          <small>{kmh(e.avgSpeed)} km/h</small>
+        </span>
+        <span className={'lb-pow' + (sort === 'power' ? ' lb-hl' : '')}>
+          {pow != null && (
+            <>
+              {pow}
+              <small> W</small>
+            </>
+          )}
+        </span>
         <b className="lb-time">{duration(e.elapsed)}</b>
       </button>
-      <Link className="act-seg-link" to={`/uscita/${e.activityId}`} aria-label={`Apri l'uscita ${e.activityName}`}>
+      <Link className="lb-open" to={`/uscita/${e.activityId}`} aria-label={`Apri l'uscita ${e.activityName}`}>
         ›
       </Link>
     </li>
