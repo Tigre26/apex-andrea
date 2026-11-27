@@ -282,3 +282,10 @@ pre { background: var(--bg); padding: .75rem; border-radius: 8px; overflow-x: au
   .lb-row { grid-template-columns: 2.3rem 1fr auto auto auto; gap: .45rem; padding: .5rem .45rem; font-size: .9rem; }
   .act-section { padding: 1rem .9rem .3rem; }
 }
+
+/* Scelta della mappa */
+.map-choice { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+.map-option { display: flex; flex-direction: column; gap: .35rem; padding: .35rem; background: var(--bg2); border: 2px solid var(--line); border-radius: 12px; color: var(--text); font: inherit; cursor: pointer; }
+.map-option img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #1d2a22; }
+.map-option.on { border-color: var(--accent); }
+.map-option.on span { font-weight: 700; }

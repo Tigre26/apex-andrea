@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { mapStyleDef } from '../lib/mapStyles';
+import { useMapStyle } from '../settings';
 
 const W = 640;
 const H = 320;
 const PAD = 28;
 const TILE = 256;
-const TILE_URL = (z: number, x: number, y: number) =>
-  `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
 
 function project(lat: number, lng: number, z: number): [number, number] {
   const s = TILE * 2 ** z;
@@ -13,8 +13,9 @@ function project(lat: number, lng: number, z: number): [number, number] {
   return [((lng + 180) / 360) * s, (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * s];
 }
 
-/** Mappa statica (satellite) con la traccia, per le schede dell'elenco. Carica le immagini solo quando è visibile. */
+/** Mappa statica con la traccia (tipo di mappa dalle impostazioni). Carica le immagini solo quando è visibile. */
 export function StaticMap({ preview }: { preview?: number[] }) {
+  const style = mapStyleDef(useMapStyle());
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
 
@@ -45,7 +46,7 @@ export function StaticMap({ preview }: { preview?: number[] }) {
   const [x0a, y0a] = project(Math.max(...lats), Math.min(...lngs), 0);
   const [x1a, y1a] = project(Math.min(...lats), Math.max(...lngs), 0);
   const fit = Math.min((W - 2 * PAD) / Math.max(x1a - x0a, 1e-9), (H - 2 * PAD) / Math.max(y1a - y0a, 1e-9));
-  const z = Math.max(3, Math.min(16, Math.floor(Math.log2(fit))));
+  const z = Math.max(3, Math.min(style.maxZoom - 1, 16, Math.floor(Math.log2(fit))));
   const k = 2 ** z;
   const ox = ((x0a + x1a) / 2) * k - W / 2;
   const oy = ((y0a + y1a) / 2) * k - H / 2;
@@ -68,12 +69,12 @@ export function StaticMap({ preview }: { preview?: number[] }) {
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         {visible &&
           tiles.map((t) => (
-            <image key={`${t.x}-${t.y}-${t.px}`} href={TILE_URL(z, t.x, t.y)} x={t.px} y={t.py} width={TILE} height={TILE} />
+            <image key={`${t.x}-${t.y}-${t.px}`} href={style.tile(z, t.x, t.y)} x={t.px} y={t.py} width={TILE} height={TILE} />
           ))}
         <path d={d} fill="none" stroke="#0b0d12" strokeOpacity=".5" strokeWidth="6" strokeLinejoin="round" strokeLinecap="round" />
         <path d={d} fill="none" stroke="#ff6a2b" strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" />
       </svg>
-      <span className="static-map-credit">© Esri</span>
+      <span className="static-map-credit">{style.credit}</span>
     </div>
   );
 }

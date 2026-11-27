@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { logout, useUser } from '../auth';
-import { useSettings } from '../settings';
+import { useMapStyle, useSettings } from '../settings';
+import { MAP_STYLES } from '../lib/mapStyles';
 
 export function SettingsPage() {
   const user = useUser();
   const { settings, save } = useSettings();
+  const mapStyle = useMapStyle();
   const [ftp, setFtp] = useState('');
   const [weight, setWeight] = useState('');
   const [maxHr, setMaxHr] = useState('');
@@ -52,6 +54,24 @@ export function SettingsPage() {
         </label>
         <button className="btn primary">{saved ? 'Salvato' : 'Salva'}</button>
       </form>
+      <div className="card form">
+        <h3>Mappa predefinita</h3>
+        <p className="muted">Si usa nella mappa delle uscite e nelle anteprime della home e dei segmenti.</p>
+        <div className="map-choice">
+          {MAP_STYLES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className={'map-option' + (mapStyle === m.id ? ' on' : '')}
+              onClick={() => save({ mapStyle: m.id })}
+              aria-pressed={mapStyle === m.id}
+            >
+              <img src={m.tile(12, 2164, 1464)} alt="" loading="lazy" />
+              <span>{m.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="card">
         <p>
           Accesso come <b>{user.email}</b>

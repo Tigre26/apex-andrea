@@ -1,3 +1,5 @@
+import type { MapStyle } from './mapStyles';
+
 export type ActivitySource = 'fit' | 'strava' | 'garmin';
 
 /** Documento /users/{uid}/activities/{id}. Lo stream completo sta in /users/{uid}/streams/{id}. */
@@ -47,6 +49,9 @@ export interface Settings {
   ftp?: number;
   weightKg?: number;
   maxHr?: number;
+  /** Tipo di mappa predefinito. */
+  mapStyle?: MapStyle;
 }
+
 
 export const ACTIVITY_VERSION = 1;

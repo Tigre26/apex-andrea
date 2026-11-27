@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { getSettings, saveSettings } from './lib/db';
 import type { Settings } from './lib/types';
 import { useUser } from './auth';
+import { DEFAULT_MAP_STYLE, localMapStyle, rememberMapStyle, type MapStyle } from './lib/mapStyles';
 
 const Ctx = createContext<{ settings: Settings; save: (s: Settings) => Promise<void> }>({
   settings: {},
@@ -10,13 +11,19 @@ const Ctx = createContext<{ settings: Settings; save: (s: Settings) => Promise<v
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const user = useUser();
-  const [settings, setSettings] = useState<Settings>({});
+  const [settings, setSettings] = useState<Settings>(() => ({ mapStyle: localMapStyle() }));
   useEffect(() => {
-    getSettings(user.uid).then(setSettings).catch(() => {});
+    getSettings(user.uid)
+      .then((s) => {
+        setSettings((old) => ({ ...old, ...s }));
+        rememberMapStyle(s.mapStyle);
+      })
+      .catch(() => {});
   }, [user.uid]);
   const save = useCallback(
     async (s: Settings) => {
       setSettings((old) => ({ ...old, ...s }));
+      rememberMapStyle(s.mapStyle);
       await saveSettings(user.uid, s);
     },
     [user.uid],
@@ -25,3 +32,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 }
 
 export const useSettings = () => useContext(Ctx);
+
+/** Tipo di mappa scelto nelle impostazioni. */
+export const useMapStyle = (): MapStyle => useContext(Ctx).settings.mapStyle ?? DEFAULT_MAP_STYLE;

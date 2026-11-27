@@ -3,6 +3,8 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { Stream } from '../lib/stream';
 import type { Range } from './ActivityChart';
+import { MAP_STYLES, type MapStyle } from '../lib/mapStyles';
+import { useMapStyle } from '../settings';
 
 export interface MapHandle {
   setHover(idx: number | null): void;
@@ -13,23 +15,20 @@ interface Props {
   selection: Range | null;
 }
 
-const BASE_LAYERS = () => ({
-  Mappa: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-  }),
-  Topografica: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
-    maxZoom: 17,
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, &copy; <a href="https://opentopomap.org">OpenTopoMap</a>',
-  }),
-  Satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 19,
-    attribution: 'Tiles &copy; Esri',
-  }),
-});
+/** I livelli di base, in ordine: il predefinito (dalle impostazioni) è quello acceso all'apertura. */
+const BASE_LAYERS = () => {
+  const out: Record<string, L.TileLayer> = {};
+  const byId: Partial<Record<MapStyle, L.TileLayer>> = {};
+  for (const m of MAP_STYLES) {
+    const layer = L.tileLayer(m.leaflet, { maxZoom: m.maxZoom, attribution: m.attribution });
+    out[m.label] = layer;
+    byId[m.id] = layer;
+  }
+  return { out, byId };
+};
 
 export const ActivityMap = forwardRef<MapHandle, Props>(function ActivityMap({ stream, selection }, ref) {
+  const style = useMapStyle();
   const elRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.CircleMarker | null>(null);
@@ -44,8 +43,9 @@ export const ActivityMap = forwardRef<MapHandle, Props>(function ActivityMap({ s
     latlngs.current = pts;
 
     const layers = BASE_LAYERS();
-    const map = L.map(elRef.current!, { zoomControl: true, attributionControl: true, layers: [layers.Mappa] });
-    L.control.layers(layers, undefined, { position: 'topright' }).addTo(map);
+    const initial = layers.byId[style] ?? layers.out[MAP_STYLES[0].label];
+    const map = L.map(elRef.current!, { zoomControl: true, attributionControl: true, layers: [initial] });
+    L.control.layers(layers.out, undefined, { position: 'topright' }).addTo(map);
     L.polyline(pts, { color: '#0b0d12', weight: 6, opacity: 0.55 }).addTo(map);
     const line = L.polyline(pts, { color: '#ff6a2b', weight: 3.5, opacity: 0.95 }).addTo(map);
     L.circleMarker(pts[0], { radius: 6, color: '#fff', weight: 2, fillColor: '#2ecc71', fillOpacity: 1 }).addTo(map);
@@ -68,7 +68,7 @@ export const ActivityMap = forwardRef<MapHandle, Props>(function ActivityMap({ s
       map.remove();
       mapRef.current = null;
     };
-  }, [stream]);
+  }, [stream, style]);
 
   useEffect(() => {
     const map = mapRef.current;
