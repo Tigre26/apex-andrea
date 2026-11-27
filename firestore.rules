@@ -1,0 +1,29 @@
+rules_version = '2';
+
+// Apex è un'app per un solo utente.
+// Solo l'UID del proprietario può leggere e scrivere, e solo sotto /users/{suo UID}.
+// Tutto il resto (es. /secrets con i token Strava, usato solo dalle Cloud Functions
+// tramite Admin SDK, che ignora queste regole) è negato al client.
+//
+// Per impostare il proprietario: npm run set-owner -- <TUO_UID>
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ownerUid() {
+      return 'REPLACE_WITH_OWNER_UID';
+    }
+
+    function isOwner(uid) {
+      return request.auth != null
+        && request.auth.uid == ownerUid()
+        && uid == ownerUid();
+    }
+
+    match /users/{uid}/{document=**} {
+      allow read, write: if isOwner(uid);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
