@@ -138,3 +138,8 @@ export async function checkAccess(uid: string): Promise<'ok' | 'denied'> {
 export async function saveActivityCells(uid: string, id: string, cells: number[]) {
   await updateDoc(doc(activitiesCol(uid), id), { cells });
 }
+
+/** Aggiorna alcuni campi di un'uscita (ricalcoli). */
+export async function updateActivity(uid: string, id: string, fields: Partial<Activity>) {
+  await updateDoc(doc(activitiesCol(uid), id), fields as Record<string, unknown>);
+}

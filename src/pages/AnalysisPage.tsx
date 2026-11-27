@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useUser } from '../auth';
 import { allActivities } from '../lib/db';
+import { needsPowerBackfill, runPowerBackfill, watchBackfill, type BackfillProgress } from '../lib/powerBackfill';
 import type { Activity } from '../lib/types';
 import { useSettings } from '../settings';
 import { n0, n1, n2 } from '../lib/format';
@@ -117,15 +118,48 @@ export function AnalysisPage() {
   const [acts, setActs] = useState<Activity[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [bf, setBf] = useState<BackfillProgress | null>(null);
+
   useEffect(() => {
-    allActivities(user.uid)
-      .then((l) => setActs(l.filter((a) => a.hasPower && a.powerCurve)))
+    let alive = true;
+    const load = () => allActivities(user.uid).then((l) => l.filter((a) => a.hasPower && a.powerCurve));
+    load()
+      .then((l) => {
+        if (!alive) return;
+        setActs(l);
+        // uscite vecchie senza i valori esatti di 8 e 16 minuti: li ricalcolo in sottofondo
+        if (l.some(needsPowerBackfill))
+          runPowerBackfill(user.uid, l)
+            .then(load)
+            .then((l2) => alive && setActs(l2))
+            .catch(() => {});
+      })
       .catch((e: Error) => setError(e.message));
+    const stop = watchBackfill(setBf);
+    return () => {
+      alive = false;
+      stop();
+    };
   }, [user.uid]);
 
   if (error) return <p className="error">{error}</p>;
   if (!acts) return <div className="spinner" />;
-  return <AnalysisView acts={acts} />;
+  return (
+    <>
+      {bf && (
+        <div className="card backfill">
+          <p>
+            Ricalcolo i valori esatti di 8 e 16 minuti… {bf.done} di {bf.total}
+          </p>
+          <div className="progress">
+            <div style={{ width: `${Math.round((bf.done / bf.total) * 100)}%` }} />
+          </div>
+          <p className="muted">Puoi usare l'app nel frattempo: alla fine la pagina si aggiorna da sola.</p>
+        </div>
+      )}
+      <AnalysisView acts={acts} />
+    </>
+  );
 }
 
 /** Il contenuto della pagina, date le uscite con la potenza. */

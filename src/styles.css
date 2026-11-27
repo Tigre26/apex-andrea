@@ -413,3 +413,4 @@ pre { background: var(--bg); padding: .75rem; border-radius: 8px; overflow-x: au
 .ftp-table td:first-child { color: var(--muted); font-weight: 600; }
 .ftp-table .ftp-main td { font-size: 1.15rem; padding: .55rem .3rem; }
 .ftp-table .ftp-main td:first-child { color: var(--text); font-size: 1rem; }
+.backfill { margin-bottom: 1rem; } .backfill p { margin: 0 0 .5rem; } .backfill p.muted { margin: .5rem 0 0; font-size: .85rem; }

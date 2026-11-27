@@ -32,6 +32,8 @@ export interface Activity {
   avgCad?: number;
   avgTemp?: number;
   powerCurve?: Record<string, number>;
+  /** Versione della curva di potenza (2 = con 8 e 16 minuti). */
+  pcV?: number;
   hasGps: boolean;
   hasPower: boolean;
   hasHr: boolean;

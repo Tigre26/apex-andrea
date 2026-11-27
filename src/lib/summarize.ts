@@ -50,6 +50,7 @@ export function summarize(inp: SummaryInput): Omit<Activity, 'streamParts' | 'st
     if (Number.isFinite(r.np)) a.np = Math.round(r.np);
     a.kj = Math.round(r.kj);
     a.powerCurve = powerCurve(resample1Hz(s.t, s.pow));
+    a.pcV = 2;
   }
   if (Number.isFinite(r.avgHr)) {
     a.avgHr = Math.round(r.avgHr);
