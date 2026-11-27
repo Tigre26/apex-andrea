@@ -116,6 +116,9 @@ function ftpFrom(p8: number, p16: number) {
   return { ftp: Math.round(ftp), wPrime };
 }
 
+/** Solo uscite in bici (strada, gravel, MTB, rulli…): niente corsa e niente e-bike, che falserebbero la potenza. */
+const isBike = (a: Activity) => a.sport === 'cycling' && !(a.subSport ?? '').startsWith('e_bike');
+
 export function AnalysisPage() {
   const user = useUser();
   const [acts, setActs] = useState<Activity[] | null>(null);
@@ -125,7 +128,7 @@ export function AnalysisPage() {
 
   useEffect(() => {
     let alive = true;
-    const load = () => allActivities(user.uid).then((l) => l.filter((a) => a.hasPower && a.powerCurve));
+    const load = () => allActivities(user.uid).then((l) => l.filter((a) => a.hasPower && a.powerCurve && isBike(a)));
     load()
       .then((l) => {
         if (!alive) return;
@@ -197,7 +200,7 @@ export function AnalysisView({ acts }: { acts: Activity[] }) {
     return (
       <div className="empty-state">
         <h2>Nessuna uscita con la potenza</h2>
-        <p className="muted">L'analisi della potenza usa le uscite registrate con un misuratore di potenza.</p>
+        <p className="muted">L'analisi della potenza usa le uscite in bici registrate con un misuratore di potenza.</p>
         <Link className="btn primary" to="/importa">
           Importa uscite
         </Link>
