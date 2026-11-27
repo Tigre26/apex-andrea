@@ -210,6 +210,8 @@ function MainStats({ act }: { act: Activity }) {
       {act.hasPower ? <Stat v={n0(act.avgPower)} u="W" l="Potenza media" /> : <Stat v={kmh(act.maxSpeed)} u="km/h" l="Velocità max" />}
       <Stat v={kmh(act.avgSpeed)} u="km/h" l="Velocità media" />
       {act.hasHr ? <Stat v={n0(act.avgHr)} u="bpm" l="FC media" /> : <Stat v={duration(act.elapsedTime)} l="Tempo totale" />}
+      {act.avgCad != null && <Stat v={n0(act.avgCad)} u="rpm" l="Cadenza media" />}
+      {act.hasPower && <Stat v={n0(act.kj)} u="kJ" l="Lavoro" />}
     </div>
   );
 }
@@ -220,9 +222,7 @@ function OtherStats({ act }: { act: Activity }) {
     <Section title="Altri dati">
       <div className="stat-grid">
         <Stat v={duration(act.elapsedTime)} l="Tempo totale" />
-        {act.avgCad != null && <Stat v={n0(act.avgCad)} u="rpm" l="Cadenza media" />}
-        {act.avgTemp != null && <Stat v={n0(act.avgTemp)} u="°C" l="Temperatura" />}
-        {act.hasPower && <Stat v={n0(act.kj)} u="kJ" l="Lavoro" />}
+        {act.avgTemp != null && <Stat v={n0(act.avgTemp)} u="°C" l="Temperatura media" />}
         {act.device && <Stat v={prettyDevice(act.device) ?? DASH} l="Dispositivo" />}
       </div>
     </Section>
