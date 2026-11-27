@@ -4,7 +4,9 @@ import { useUser } from '../auth';
 import { allActivities } from '../lib/db';
 import type { Activity } from '../lib/types';
 import { useSettings } from '../settings';
-import { n0, n2 } from '../lib/format';
+import { n0, n1, n2 } from '../lib/format';
+
+const shortDay = (sec: number) => new Date(sec * 1000).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit' });
 
 /** Durate del grafico (s), in senso orario partendo dall'alto. */
 const AXES: { d: number; l: string }[] = [
@@ -64,6 +66,52 @@ function bestsOf(acts: Activity[]): Bests {
   return out;
 }
 
+/**
+ * Potenza migliore di un'uscita a una durata. Le uscite importate prima che esistessero le durate da 8 e 16 minuti
+ * non le hanno: le stimo dalle durate vicine (interpolazione sul logaritmo del tempo).
+ */
+function curveAt(pc: Record<string, number>, d: number): { w: number; est: boolean } | null {
+  const exact = pc[String(d)];
+  if (exact > 0) return { w: exact, est: false };
+  let lo = 0;
+  let hi = Infinity;
+  for (const k of Object.keys(pc)) {
+    const t = Number(k);
+    if (!(pc[k] > 0)) continue;
+    if (t < d && t > lo) lo = t;
+    if (t > d && t < hi) hi = t;
+  }
+  if (!lo || hi === Infinity) return null;
+  const f = Math.log(d / lo) / Math.log(hi / lo);
+  return { w: Math.round(pc[String(lo)] + (pc[String(hi)] - pc[String(lo)]) * f), est: true };
+}
+
+interface CpBest {
+  w: number;
+  act: Activity;
+  est: boolean;
+}
+function bestAt(acts: Activity[], d: number): CpBest | null {
+  let best: CpBest | null = null;
+  for (const a of acts) {
+    const v = a.powerCurve && curveAt(a.powerCurve, d);
+    if (v && (!best || v.w > best.w)) best = { ...v, act: a };
+  }
+  return best;
+}
+
+/**
+ * FTP dal modello della potenza critica con i migliori 8 e 16 minuti:
+ * lavoro = CP × t + W'  ⇒  CP = (P16·960 − P8·480) / 480 = 2·P16 − P8.
+ * Se gli sforzi non sono massimali il modello può dare valori assurdi: lo tengo tra l'85% e il 100% del 16 minuti.
+ */
+function ftpFrom(p8: number, p16: number) {
+  const raw = 2 * p16 - p8;
+  const cp = Math.min(p16, Math.max(0.85 * p16, raw));
+  const wPrime = Math.max(0, (p8 - cp) * 480);
+  return { ftp: Math.round(cp), wPrime, clamped: cp !== raw };
+}
+
 export function AnalysisPage() {
   const user = useUser();
   const [acts, setActs] = useState<Activity[] | null>(null);
@@ -96,7 +144,16 @@ export function AnalysisView({ acts }: { acts: Activity[] }) {
       weeks: bestsOf(sets.weeks),
     } as Record<PeriodKey, Bests>;
     const counts = { all: sets.all.length, year: sets.year.length, weeks: sets.weeks.length } as Record<PeriodKey, number>;
-    return { bests, counts };
+    const cp = (Object.keys(sets) as PeriodKey[]).reduce(
+      (o, k) => {
+        const p8 = bestAt(sets[k], 480);
+        const p16 = bestAt(sets[k], 960);
+        o[k] = { p8, p16, model: p8 && p16 ? ftpFrom(p8.w, p16.w) : null };
+        return o;
+      },
+      {} as Record<PeriodKey, { p8: CpBest | null; p16: CpBest | null; model: ReturnType<typeof ftpFrom> | null }>,
+    );
+    return { bests, counts, cp };
   }, [acts]);
 
   if (acts.length === 0)
@@ -142,6 +199,78 @@ export function AnalysisView({ acts }: { acts: Activity[] }) {
           Ogni raggio è una durata. Più la forma è larga su un lato, più sei forte lì: in alto a destra gli sprint, in basso a destra gli
           sforzi da 2-10 minuti, a sinistra il fondo. Ogni asse è confrontato con un profilo tipico rispetto alla tua FTP (
           {n0(ftp)} W{settings.ftp ? '' : ', stimata dal miglior 20 minuti'}).
+        </p>
+      </section>
+
+      <section className="act-section">
+        <div className="act-section-head">
+          <h2>FTP</h2>
+        </div>
+        <table className="pw-table ftp-table">
+          <thead>
+            <tr>
+              <th />
+              {PERIODS.map((p) => (
+                <th key={p.k} style={{ color: p.color }}>
+                  {p.l}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="ftp-main">
+              <td>FTP</td>
+              {PERIODS.map((p) => {
+                const m = data.cp[p.k].model;
+                return <td key={p.k}>{m ? <b>{m.ftp} W</b> : <span className="muted">–</span>}</td>;
+              })}
+            </tr>
+            {weight ? (
+              <tr>
+                <td>W/kg</td>
+                {PERIODS.map((p) => {
+                  const m = data.cp[p.k].model;
+                  return <td key={p.k}>{m ? n2(m.ftp / weight) : <span className="muted">–</span>}</td>;
+                })}
+              </tr>
+            ) : null}
+            {(['p8', 'p16'] as const).map((key) => (
+              <tr key={key}>
+                <td>{key === 'p8' ? 'CP8' : 'CP16'}</td>
+                {PERIODS.map((p) => {
+                  const b = data.cp[p.k][key];
+                  return (
+                    <td key={p.k}>
+                      {b ? (
+                        <Link to={`/uscita/${b.act.id}`} title={b.act.name}>
+                          <span>
+                            {b.est ? '≈' : ''}
+                            {b.w} W
+                          </span>
+                          <small>{shortDay(b.act.startTime)}</small>
+                        </Link>
+                      ) : (
+                        <span className="muted">–</span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+            <tr>
+              <td>W'</td>
+              {PERIODS.map((p) => {
+                const m = data.cp[p.k].model;
+                return <td key={p.k}>{m ? `${n1(m.wPrime / 1000)} kJ` : <span className="muted">–</span>}</td>;
+              })}
+            </tr>
+          </tbody>
+        </table>
+        <p className="muted section-hint">
+          CP8 e CP16 sono le migliori potenze medie su 8 e 16 minuti nel periodo. L'FTP è la potenza critica calcolata da
+          entrambe (2 × CP16 − CP8); W' è la riserva di energia sopra la soglia. Il simbolo ≈ indica un valore stimato da
+          uscite importate prima di questa funzione. Le stime sono affidabili solo se nel periodo hai fatto sforzi al massimo
+          di 8 e 16 minuti. Tocca un valore per aprire l'uscita.
         </p>
       </section>
 
