@@ -38,11 +38,11 @@ const REF: Record<number, number> = {
   15: 2.6, 30: 1.95, 60: 1.6, 120: 1.35, 180: 1.25, 300: 1.15, 600: 1.07, 900: 1.04, 1200: 1.03, 1800: 1.0, 2700: 0.97, 3600: 0.95,
 };
 
-type PeriodKey = 'all' | 'year' | 'month';
+type PeriodKey = 'all' | 'weeks' | 'year';
 const PERIODS: { k: PeriodKey; l: string; color: string }[] = [
   { k: 'all', l: 'Sempre', color: '#9b5cff' },
+  { k: 'weeks', l: '8 settimane', color: '#22d3ee' },
   { k: 'year', l: "Quest'anno", color: '#ffd400' },
-  { k: 'month', l: 'Ultimo mese', color: '#22d3ee' },
 ];
 
 interface Best {
@@ -83,19 +83,19 @@ export function AnalysisPage() {
 /** Il contenuto della pagina, date le uscite con la potenza. */
 export function AnalysisView({ acts }: { acts: Activity[] }) {
   const { settings } = useSettings();
-  const [shown, setShown] = useState<Record<PeriodKey, boolean>>({ all: true, year: true, month: true });
+  const [shown, setShown] = useState<Record<PeriodKey, boolean>>({ all: true, weeks: true, year: true });
 
   const data = useMemo(() => {
     const now = Date.now() / 1000;
     const yearStart = new Date(new Date().getFullYear(), 0, 1).getTime() / 1000;
     const pick = (from: number) => acts.filter((a) => a.startTime >= from);
-    const sets: Record<PeriodKey, Activity[]> = { all: acts, year: pick(yearStart), month: pick(now - 30 * 86400) };
+    const sets: Record<PeriodKey, Activity[]> = { all: acts, year: pick(yearStart), weeks: pick(now - 56 * 86400) };
     const bests = {
       all: bestsOf(sets.all),
       year: bestsOf(sets.year),
-      month: bestsOf(sets.month),
+      weeks: bestsOf(sets.weeks),
     } as Record<PeriodKey, Bests>;
-    const counts = { all: sets.all.length, year: sets.year.length, month: sets.month.length } as Record<PeriodKey, number>;
+    const counts = { all: sets.all.length, year: sets.year.length, weeks: sets.weeks.length } as Record<PeriodKey, number>;
     return { bests, counts };
   }, [acts]);
 
@@ -208,20 +208,51 @@ function PowerRadar({ bests, shown, ftp }: { bests: Record<PeriodKey, Bests>; sh
   const step = (Math.PI * 2) / AXES.length;
   // il profilo tipico cade al 75% del raggio; oltre il 133% si esce dal bordo
   const radius = (d: number, w: number) => Math.max(0.04, Math.min(1, (w / (REF[d] * ftp)) * 0.75)) * R;
+  const vertices = (b: Bests) => AXES.map(({ d }, k) => pt(k, b[d]?.w ? radius(d, b[d]!.w) : R * 0.04));
   const poly = (b: Bests) =>
-    AXES.map(({ d }, k) => {
-      const w = b[d]?.w;
-      return pt(k, w ? radius(d, w) : R * 0.04);
-    })
+    vertices(b)
       .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
       .join(' ');
   const has = (b: Bests) => AXES.some(({ d }) => b[d]);
-  const labelSrc = shown.all ? bests.all : shown.year ? bests.year : bests.month;
-  const [cAll, cYear, cMonth] = PERIODS.map((p) => p.color);
+  const color = (k: PeriodKey) => PERIODS.find((p) => p.k === k)!.color;
+  // valore mostrato toccando un apice (solo 8 settimane e quest'anno: i migliori di sempre sono già fuori dal cerchio)
+  const [tip, setTip] = useState<{ p: PeriodKey; k: number } | null>(null);
+  useEffect(() => {
+    if (tip && !shown[tip.p]) setTip(null);
+  }, [shown, tip]);
+
+  const lines: { p: PeriodKey; dash?: string }[] = [
+    { p: 'year' },
+    { p: 'weeks', dash: '6 4' },
+  ];
+
+  let tipEl = null;
+  if (tip) {
+    const b = bests[tip.p][AXES[tip.k].d];
+    if (b) {
+      const [x, y] = pt(tip.k, radius(AXES[tip.k].d, b.w));
+      const label = PERIODS.find((p) => p.k === tip.p)!.l;
+      const w = 118;
+      const h = 40;
+      const bx = Math.max(4, Math.min(S - w - 4, x - w / 2));
+      const by = y - h - 12 < 4 ? y + 12 : y - h - 12;
+      tipEl = (
+        <g className="pw-tip" pointerEvents="none">
+          <rect x={bx} y={by} width={w} height={h} rx={8} stroke={color(tip.p)} />
+          <text x={bx + w / 2} y={by + 16} textAnchor="middle" className="pw-tip-l">
+            {label} · {AXES[tip.k].l}
+          </text>
+          <text x={bx + w / 2} y={by + 33} textAnchor="middle" className="pw-tip-v">
+            {b.w} W
+          </text>
+        </g>
+      );
+    }
+  }
 
   return (
     <div className="pw-radar">
-      <svg viewBox={`0 0 ${S} ${S}`} role="img" aria-label="Profilo di potenza">
+      <svg viewBox={`0 0 ${S} ${S}`} role="img" aria-label="Profilo di potenza" onClick={() => setTip(null)}>
         {/* anello dei gruppi */}
         {GROUPS.map((g) => (
           <path key={g.label} d={arc(RING_IN, RING_OUT, ang(g.from) - step / 2, ang(g.to) + step / 2)} fill={g.color} />
@@ -236,22 +267,50 @@ function PowerRadar({ bests, shown, ftp }: { bests: Record<PeriodKey, Bests>; sh
         })}
         {/* dati */}
         {shown.all && has(bests.all) && (
-          <polygon points={poly(bests.all)} fill={cAll} fillOpacity={0.55} stroke={cAll} strokeWidth={2} strokeLinejoin="round" />
+          <polygon points={poly(bests.all)} fill={color('all')} fillOpacity={0.55} stroke={color('all')} strokeWidth={2} strokeLinejoin="round" />
         )}
-        {shown.year && has(bests.year) && (
-          <polygon points={poly(bests.year)} fill="none" stroke={cYear} strokeWidth={2.5} strokeLinejoin="round" />
+        {lines.map(
+          ({ p, dash }) =>
+            shown[p] &&
+            has(bests[p]) && (
+              <polygon key={p} points={poly(bests[p])} fill="none" stroke={color(p)} strokeWidth={2.5} strokeDasharray={dash} strokeLinejoin="round" />
+            ),
         )}
-        {shown.month && has(bests.month) && (
-          <polygon points={poly(bests.month)} fill="none" stroke={cMonth} strokeWidth={2.5} strokeDasharray="6 4" strokeLinejoin="round" />
+        {/* puntini sugli apici, toccabili */}
+        {lines.map(
+          ({ p }) =>
+            shown[p] &&
+            vertices(bests[p]).map(([x, y], k) =>
+              bests[p][AXES[k].d] ? (
+                <g
+                  key={`${p}-${k}`}
+                  className="pw-dot"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setTip(tip && tip.p === p && tip.k === k ? null : { p, k });
+                  }}
+                >
+                  <circle cx={x} cy={y} r={13} fill="transparent" />
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r={tip && tip.p === p && tip.k === k ? 5.5 : 3.5}
+                    fill={color(p)}
+                    stroke="#0f1115"
+                    strokeWidth={1.5}
+                  />
+                </g>
+              ) : null,
+            ),
         )}
-        {/* etichette: durata nell'anello, watt fuori */}
+        {/* etichette: durata nell'anello, migliori di sempre fuori */}
         {AXES.map(({ d, l }, k) => {
           const [x, y] = pt(k, (RING_IN + RING_OUT) / 2);
           // sui lati l'etichetta parte dal bordo dell'anello (allineata a sinistra o a destra)
           const cos = Math.cos(ang(k));
           const anchor = cos > 0.3 ? 'start' : cos < -0.3 ? 'end' : 'middle';
           const [lx, ly] = pt(k, anchor === 'middle' ? LABEL : RING_OUT + 8);
-          const w = labelSrc[d]?.w;
+          const w = bests.all[d]?.w;
           return (
             <g key={d}>
               <text x={x} y={y + 4} textAnchor="middle" className="pw-dur-label">
@@ -263,6 +322,7 @@ function PowerRadar({ bests, shown, ftp }: { bests: Record<PeriodKey, Bests>; sh
             </g>
           );
         })}
+        {tipEl}
       </svg>
       <div className="pw-groups">
         {GROUPS.map((g) => (
@@ -272,6 +332,7 @@ function PowerRadar({ bests, shown, ftp }: { bests: Record<PeriodKey, Bests>; sh
           </span>
         ))}
       </div>
+      <p className="muted pw-note">I numeri intorno al cerchio sono i tuoi migliori di sempre. Tocca un puntino per vedere il valore.</p>
     </div>
   );
 }

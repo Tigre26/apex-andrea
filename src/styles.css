@@ -405,3 +405,8 @@ pre { background: var(--bg); padding: .75rem; border-radius: 8px; overflow-x: au
 .pw-table td a { color: var(--text); display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
 .pw-table td a small { color: var(--muted); font-size: .72rem; }
 .pw-table .pw-dur { color: var(--muted); font-weight: 600; }
+.pw-dot { cursor: pointer; }
+.pw-tip rect { fill: #0f1115; stroke-width: 1.5; }
+.pw-tip-l { fill: var(--muted); font-size: 11px; font-weight: 600; }
+.pw-tip-v { fill: var(--text); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pw-note { text-align: center; font-size: .8rem; margin: 0 0 .6rem; }
