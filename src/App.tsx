@@ -11,6 +11,8 @@ import { Logo } from './components/Logo';
 import { GarminAutoSync } from './components/GarminSync';
 
 const ActivityPage = lazy(() => import('./pages/ActivityPage').then((m) => ({ default: m.ActivityPage })));
+const SegmentsPage = lazy(() => import('./pages/SegmentsPage').then((m) => ({ default: m.SegmentsPage })));
+const SegmentPage = lazy(() => import('./pages/SegmentsPage').then((m) => ({ default: m.SegmentPage })));
 const ImportPage = lazy(() => import('./pages/ImportPage').then((m) => ({ default: m.ImportPage })));
 
 export function App() {
@@ -48,6 +50,7 @@ export function App() {
             <NavLink to="/" end>
               Uscite
             </NavLink>
+            <NavLink to="/segmenti">Segmenti</NavLink>
             <NavLink to="/importa">Importa</NavLink>
             <NavLink to="/impostazioni">Impostazioni</NavLink>
           </nav>
@@ -57,6 +60,8 @@ export function App() {
           <Routes>
             <Route path="/" element={<ActivitiesPage />} />
             <Route path="/uscita/:id" element={<ActivityPage />} />
+            <Route path="/segmenti" element={<SegmentsPage />} />
+            <Route path="/segmento/:id" element={<SegmentPage />} />
             <Route path="/importa" element={<ImportPage />} />
             <Route path="/impostazioni" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />

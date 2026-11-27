@@ -1,0 +1,388 @@
+// Segmenti: tratti di strada creati da un'uscita, riconosciuti automaticamente in tutte le altre.
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  orderBy,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { db } from '../firebase';
+import { allActivities, loadStream } from './db';
+import { derive, rangeStats } from './metrics';
+import type { Stream } from './stream';
+import type { Activity } from './types';
+
+export interface Segment {
+  id: string;
+  name: string;
+  createdAt: number;
+  /** Uscita da cui è stato creato. */
+  fromActivity: string;
+  distance: number;
+  elevGain: number;
+  /** Pendenza media (%). */
+  avgGrade: number;
+  /** [lat, lng, lat, lng, ...] a passo costante (step metri). */
+  points: number[];
+  step: number;
+  /** [sud, ovest, nord, est] */
+  bbox: [number, number, number, number];
+  /** Le uscite importate fino a questo istante (importedAt) sono già state controllate. */
+  scannedAt: number;
+  /** Versione del formato dei passaggi (vedi EFFORTS_VERSION). */
+  v?: number;
+  effortCount?: number;
+  bestTime?: number;
+}
+
+/** Un passaggio su un segmento (ogni volta che lo si percorre). */
+export interface Effort {
+  /** "{id uscita}_{indice di partenza}" (è anche l'id del documento). */
+  id: string;
+  activityId: string;
+  activityName: string;
+  /** Inizio del passaggio, secondi epoch. */
+  startTime: number;
+  tzOffset?: number;
+  elapsed: number;
+  avgSpeed: number;
+  maxSpeed?: number;
+  avgPower?: number;
+  maxPower?: number;
+  np?: number;
+  avgHr?: number;
+  maxHr?: number;
+  avgCad?: number;
+  vam?: number;
+  /** Indici nello stream dell'uscita. */
+  a: number;
+  b: number;
+}
+
+/** Distanza del punto di partenza/arrivo per riconoscere un passaggio (m). */
+const END_RADIUS = 35;
+/** Scostamento massimo dalla traccia del segmento (m). */
+const CORRIDOR = 40;
+/** Quota minima dei punti del segmento che il passaggio deve toccare. */
+const MIN_COVER = 0.9;
+
+const segmentsCol = (uid: string) => collection(db, 'users', uid, 'segments');
+const segmentDoc = (uid: string, id: string) => doc(db, 'users', uid, 'segments', id);
+const effortsCol = (uid: string, sid: string) => collection(db, 'users', uid, 'segments', sid, 'efforts');
+
+/** Distanza approssimata in metri (equirettangolare, precisa sulle brevi distanze). */
+function fd(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const x = (lng2 - lng1) * Math.cos(((lat1 + lat2) * Math.PI) / 360);
+  const y = lat2 - lat1;
+  return Math.sqrt(x * x + y * y) * 111_195;
+}
+
+const segStart = (s: Segment): [number, number] => [s.points[0], s.points[1]];
+const segEnd = (s: Segment): [number, number] => [s.points[s.points.length - 2], s.points[s.points.length - 1]];
+
+/** Crea il segmento dal tratto a..b di un'uscita (indici dello stream). */
+export function buildSegment(name: string, act: Activity, s: Stream, a: number, b: number): Omit<Segment, 'id'> {
+  if (!s.lat || !s.lng || !s.dist) throw new Error('Questa uscita non ha la traccia GPS');
+  if (b <= a) throw new Error('Tratto non valido');
+  const distance = s.dist[b] - s.dist[a];
+  if (distance < 100) throw new Error('Il tratto è troppo corto (minimo 100 m)');
+  const step = Math.max(10, distance / 400);
+  const points: number[] = [];
+  let j = a;
+  for (let d = 0; d <= distance; d += step) {
+    const target = s.dist[a] + d;
+    while (j < b && s.dist[j + 1] <= target) j++;
+    const k = j < b ? j + 1 : j;
+    const span = s.dist[k] - s.dist[j];
+    const f = span > 0 ? (target - s.dist[j]) / span : 0;
+    points.push(+(s.lat[j] + (s.lat[k] - s.lat[j]) * f).toFixed(6), +(s.lng[j] + (s.lng[k] - s.lng[j]) * f).toFixed(6));
+  }
+  points.push(+s.lat[b].toFixed(6), +s.lng[b].toFixed(6));
+  let S = 90, W = 180, N = -90, E = -180;
+  for (let i = 0; i < points.length; i += 2) {
+    S = Math.min(S, points[i]);
+    N = Math.max(N, points[i]);
+    W = Math.min(W, points[i + 1]);
+    E = Math.max(E, points[i + 1]);
+  }
+  const r = rangeStats(s, derive(s), a, b);
+  const dAlt = s.alt ? s.alt[b] - s.alt[a] : 0;
+  return {
+    name,
+    createdAt: Date.now(),
+    fromActivity: act.id,
+    distance: Math.round(distance),
+    elevGain: Math.round(r.elevGain || 0),
+    avgGrade: +((dAlt / distance) * 100).toFixed(1),
+    points,
+    step,
+    bbox: [S, W, N, E],
+    scannedAt: 0,
+  };
+}
+
+/** Trova i passaggi sul segmento in uno stream: coppie di indici [a, b]. */
+export function findEfforts(seg: Segment, s: Stream): { a: number; b: number }[] {
+  const { lat, lng, dist } = s;
+  if (!lat || !lng || !dist) return [];
+  const [sLat, sLng] = segStart(seg);
+  const [eLat, eLng] = segEnd(seg);
+  const out: { a: number; b: number }[] = [];
+  let i = 0;
+  while (i < s.n) {
+    // prossimo avvicinamento alla partenza: il punto più vicino di quel passaggio
+    let a = -1;
+    let bestA = Infinity;
+    for (; i < s.n; i++) {
+      const d = fd(lat[i], lng[i], sLat, sLng);
+      if (d < END_RADIUS) {
+        if (d < bestA) {
+          bestA = d;
+          a = i;
+        }
+      } else if (a >= 0) break;
+    }
+    if (a < 0) break;
+    // arrivo: dopo almeno l'80% della lunghezza, entro il 125% + 100 m
+    const minD = dist[a] + seg.distance * 0.8;
+    const maxD = dist[a] + seg.distance * 1.25 + 100;
+    let b = -1;
+    let bestB = Infinity;
+    for (let j = a + 1; j < s.n && dist[j] <= maxD; j++) {
+      if (dist[j] < minD) continue;
+      const d = fd(lat[j], lng[j], eLat, eLng);
+      if (d < END_RADIUS) {
+        if (d < bestB) {
+          bestB = d;
+          b = j;
+        }
+      } else if (b >= 0) break;
+    }
+    if (b >= 0 && followsPath(seg, s, a, b)) {
+      out.push({ a, b });
+      i = Math.max(i, b + 1);
+    }
+  }
+  return out;
+}
+
+/** Il tratto a..b dello stream segue la traccia del segmento? */
+function followsPath(seg: Segment, s: Stream, a: number, b: number): boolean {
+  const lat = s.lat!;
+  const lng = s.lng!;
+  const dist = s.dist!;
+  const m = seg.points.length / 2;
+  let p = a;
+  let hits = 0;
+  for (let k = 0; k < m; k++) {
+    const pl = seg.points[2 * k];
+    const pg = seg.points[2 * k + 1];
+    const limit = dist[a] + Math.min(k * seg.step, seg.distance) * 1.25 + 150;
+    let best = Infinity;
+    let bestQ = p;
+    for (let q = p; q <= b && dist[q] <= limit; q++) {
+      const d = fd(lat[q], lng[q], pl, pg);
+      if (d < best) {
+        best = d;
+        bestQ = q;
+      }
+    }
+    if (best < CORRIDOR) {
+      hits++;
+      p = bestQ;
+    }
+  }
+  return hits / m >= MIN_COVER;
+}
+
+/** Versione del formato dei passaggi: con la 2 si salvano tutti i passaggi, non solo il migliore. */
+export const EFFORTS_VERSION = 2;
+
+/** Tutti i passaggi del segmento in un'uscita, in ordine di percorrenza. */
+export function effortsIn(seg: Segment, act: Activity, s: Stream): Effort[] {
+  const found = findEfforts(seg, s);
+  if (!found.length) return [];
+  const d = derive(s);
+  const out: Effort[] = [];
+  for (const { a, b } of found) {
+    const elapsed = s.t[b] - s.t[a];
+    if (elapsed <= 0) continue;
+    const r = rangeStats(s, d, a, b);
+    const e: Effort = {
+      id: `${act.id}_${a}`,
+      activityId: act.id,
+      activityName: act.name,
+      startTime: Math.round(act.startTime + s.t[a]),
+      elapsed: Math.round(elapsed),
+      avgSpeed: seg.distance / elapsed,
+      a,
+      b,
+    };
+    if (act.tzOffset != null) e.tzOffset = act.tzOffset;
+    if (s.pow && Number.isFinite(r.avgPower)) e.avgPower = Math.round(r.avgPower);
+    if (s.pow && Number.isFinite(r.maxPower)) e.maxPower = Math.round(r.maxPower);
+    if (s.pow && Number.isFinite(r.np)) e.np = Math.round(r.np);
+    if (s.hr && Number.isFinite(r.avgHr)) e.avgHr = Math.round(r.avgHr);
+    if (s.hr && Number.isFinite(r.maxHr)) e.maxHr = Math.round(r.maxHr);
+    if (s.cad && Number.isFinite(r.avgCad)) e.avgCad = Math.round(r.avgCad);
+    if (Number.isFinite(r.vam) && r.vam > 0) e.vam = Math.round(r.vam);
+    if (Number.isFinite(r.maxSpeed)) e.maxSpeed = r.maxSpeed;
+    out.push(e);
+  }
+  return out;
+}
+
+const overlaps = (x: [number, number, number, number], y: [number, number, number, number], m = 0.001) =>
+  x[0] - m <= y[2] && y[0] - m <= x[2] && x[1] - m <= y[3] && y[1] - m <= x[3];
+
+/** L'uscita passa nella zona del segmento? (controllo veloce sul riquadro) */
+export const mayContain = (seg: Segment, act: Activity) => !!act.bbox && act.hasGps && overlaps(seg.bbox, act.bbox);
+
+// ---------- Firestore ----------
+
+export async function createSegment(uid: string, data: Omit<Segment, 'id'>): Promise<string> {
+  const ref = doc(segmentsCol(uid));
+  await setDoc(ref, { ...data, id: ref.id, v: EFFORTS_VERSION });
+  return ref.id;
+}
+
+export async function listSegments(uid: string): Promise<Segment[]> {
+  const snap = await getDocs(query(segmentsCol(uid), orderBy('createdAt', 'desc')));
+  return snap.docs.map((d) => d.data() as Segment);
+}
+
+export async function getSegment(uid: string, id: string): Promise<Segment | null> {
+  const s = await getDoc(segmentDoc(uid, id));
+  return s.exists() ? (s.data() as Segment) : null;
+}
+
+export async function renameSegment(uid: string, id: string, name: string) {
+  await updateDoc(segmentDoc(uid, id), { name });
+}
+
+const withId = (d: { id: string; data: () => unknown }): Effort => ({ ...(d.data() as Effort), id: d.id });
+
+/** Passaggi dal più veloce. */
+export async function listEfforts(uid: string, sid: string): Promise<Effort[]> {
+  const snap = await getDocs(query(effortsCol(uid, sid), orderBy('elapsed', 'asc')));
+  return snap.docs.map(withId);
+}
+
+async function deleteEfforts(uid: string, sid: string) {
+  const snap = await getDocs(effortsCol(uid, sid));
+  for (let i = 0; i < snap.docs.length; i += 400) {
+    const batch = writeBatch(db);
+    snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
+}
+
+export async function deleteSegment(uid: string, sid: string) {
+  await deleteEfforts(uid, sid);
+  await deleteDoc(segmentDoc(uid, sid));
+}
+
+async function saveEfforts(uid: string, sid: string, list: Effort[]) {
+  if (!list.length) return;
+  const batch = writeBatch(db);
+  for (const e of list) batch.set(doc(effortsCol(uid, sid), e.id), e);
+  await batch.commit();
+}
+
+async function refreshSummary(uid: string, sid: string, extra: Partial<Segment> = {}) {
+  const efforts = await listEfforts(uid, sid);
+  await updateDoc(segmentDoc(uid, sid), {
+    ...extra,
+    effortCount: efforts.length,
+    bestTime: efforts[0]?.elapsed ?? null,
+  });
+}
+
+export interface ScanProgress {
+  total: number;
+  done: number;
+  found: number;
+}
+
+/** Il segmento va ricontrollato da capo? (passaggi salvati nel formato vecchio) */
+export const needsFullScan = (seg: Segment) => (seg.v ?? 1) < EFFORTS_VERSION;
+
+/**
+ * Cerca il segmento nelle uscite importate dopo l'ultimo controllo (o in tutte, con full).
+ * Scarica solo gli stream delle uscite che passano nella zona.
+ */
+export async function scanSegment(
+  uid: string,
+  seg: Segment,
+  onProgress: (p: ScanProgress) => void,
+  opts: { full?: boolean; signal?: AbortSignal } = {},
+): Promise<ScanProgress> {
+  const full = opts.full || needsFullScan(seg);
+  if (full) await deleteEfforts(uid, seg.id);
+  const since = full ? 0 : seg.scannedAt || 0;
+  const acts = await allActivities(uid);
+  const watermark = acts.reduce((m, a) => Math.max(m, a.importedAt || 0), since);
+  const todo = acts.filter((a) => (a.importedAt || 0) > since && mayContain(seg, a));
+  const prog: ScanProgress = { total: todo.length, done: 0, found: 0 };
+  onProgress({ ...prog });
+  for (const act of todo) {
+    if (opts.signal?.aborted) {
+      await refreshSummary(uid, seg.id);
+      return prog;
+    }
+    try {
+      const s = await loadStream(uid, act);
+      const list = effortsIn(seg, act, s);
+      await saveEfforts(uid, seg.id, list);
+      prog.found += list.length;
+    } catch {
+      /* uscita illeggibile: la saltiamo */
+    }
+    prog.done++;
+    onProgress({ ...prog });
+  }
+  await refreshSummary(uid, seg.id, { scannedAt: watermark, v: EFFORTS_VERSION });
+  return prog;
+}
+
+export interface ActivityEffort {
+  segment: Segment;
+  effort: Effort;
+  /** Posizione nella classifica personale (1 = record). */
+  rank: number;
+  of: number;
+}
+
+/** Tutti i passaggi sui segmenti in un'uscita (calcolandoli al volo se l'uscita è più recente dell'ultimo controllo). */
+export async function effortsForActivity(uid: string, act: Activity, s: Stream): Promise<ActivityEffort[]> {
+  const segs = (await listSegments(uid)).filter((g) => mayContain(g, act));
+  const out: ActivityEffort[] = [];
+  for (const seg of segs) {
+    let mine: Effort[];
+    const stale = needsFullScan(seg);
+    if (!stale && (seg.scannedAt || 0) >= (act.importedAt || 0)) {
+      const snap = await getDocs(query(effortsCol(uid, seg.id), where('activityId', '==', act.id)));
+      mine = snap.docs.map(withId);
+    } else {
+      mine = effortsIn(seg, act, s);
+      if (mine.length && !stale) {
+        await saveEfforts(uid, seg.id, mine);
+        await refreshSummary(uid, seg.id);
+      }
+    }
+    if (!mine.length) continue;
+    const all = stale ? mine.slice().sort((x, y) => x.elapsed - y.elapsed) : await listEfforts(uid, seg.id);
+    for (const e of mine) {
+      const idx = all.findIndex((x) => x.id === e.id);
+      const rank = idx >= 0 ? idx + 1 : all.filter((x) => x.elapsed < e.elapsed).length + 1;
+      out.push({ segment: seg, effort: e, rank, of: Math.max(all.length, rank) });
+    }
+  }
+  return out.sort((x, y) => x.effort.a - y.effort.a);
+}

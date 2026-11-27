@@ -160,9 +160,9 @@ export function GarminAutoSync() {
   return (
     <div className="garmin-toast" role="status">
       <span>{msg}</span>
-      <button className="btn small primary" onClick={() => window.location.assign('/')}>
-        Aggiorna
-      </button>
+      <Link className="btn small primary" to="/" onClick={() => setMsg(null)}>
+        Vedi
+      </Link>
       <button className="btn small ghost" onClick={() => setMsg(null)} aria-label="Chiudi">
         ✕
       </button>

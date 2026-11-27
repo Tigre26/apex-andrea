@@ -52,3 +52,53 @@ export const SPORT_LABEL: Record<string, string> = {
   generic: 'Attività',
 };
 export const sportLabel = (s: string) => SPORT_LABEL[s] ?? s;
+
+const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+
+/** "5 novembre 2026 alle ore 14:35", nell'ora locale del dispositivo se nota. */
+export function dateAt(epochSec: number, tzOffset?: number): string {
+  let d: Date;
+  let get: (k: 'D' | 'M' | 'Y' | 'h' | 'm') => number;
+  if (tzOffset != null) {
+    d = new Date((epochSec + tzOffset) * 1000);
+    get = (k) => ({ D: d.getUTCDate(), M: d.getUTCMonth(), Y: d.getUTCFullYear(), h: d.getUTCHours(), m: d.getUTCMinutes() })[k];
+  } else {
+    d = new Date(epochSec * 1000);
+    get = (k) => ({ D: d.getDate(), M: d.getMonth(), Y: d.getFullYear(), h: d.getHours(), m: d.getMinutes() })[k];
+  }
+  const p = (x: number) => String(x).padStart(2, '0');
+  return `${get('D')} ${MONTHS[get('M')]} ${get('Y')} alle ore ${p(get('h'))}:${p(get('m'))}`;
+}
+
+/** "garmin edge530" → "Garmin Edge 530" */
+export function prettyDevice(dev?: string): string | undefined {
+  if (!dev) return undefined;
+  return dev
+    .replace(/_/g, ' ')
+    .replace(/([a-z])(\d)/gi, '$1 $2')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => (/^\d/.test(w) ? w : w[0].toUpperCase() + w.slice(1)))
+    .join(' ');
+}
+
+const SUB_SPORT: Record<string, string> = {
+  road: 'Strada',
+  mountain: 'Mountain bike',
+  gravel_cycling: 'Gravel',
+  cyclocross: 'Ciclocross',
+  indoor_cycling: 'Rulli',
+  virtual_activity: 'Virtuale',
+  e_bike_fitness: 'E-bike',
+  e_bike_mountain: 'E-MTB',
+  commuting: 'Spostamento',
+  track_cycling: 'Pista',
+  trail: 'Trail',
+  treadmill: 'Tapis roulant',
+};
+
+/** "Bici · Gravel" */
+export function sportFull(sport: string, subSport?: string): string {
+  const sub = subSport && subSport !== 'generic' ? SUB_SPORT[subSport] : undefined;
+  return sub ? `${sportLabel(sport)} · ${sub}` : sportLabel(sport);
+}

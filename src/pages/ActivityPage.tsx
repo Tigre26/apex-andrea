@@ -1,15 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useUser } from '../auth';
 import { deleteActivity, getActivity, loadStream, renameActivity } from '../lib/db';
 import type { Activity } from '../lib/types';
 import type { Stream } from '../lib/stream';
-import { derive, rangeStats, tss, type RangeStats } from '../lib/metrics';
-import { DASH, dateLong, duration, km, kmh, n0, n1, n2, sportLabel } from '../lib/format';
+import { derive, rangeStats, smoothTime, tss, type Derived, type RangeStats } from '../lib/metrics';
+import { DASH, dateAt, duration, km, kmh, n0, n1, n2, prettyDevice, sportFull } from '../lib/format';
+import { Avatar, SportIcon } from '../components/Avatar';
+import { buildSegment, createSegment, effortsForActivity, type ActivityEffort } from '../lib/segments';
 import { ActivityChart, type Range, type XMode } from '../components/ActivityChart';
 import { ActivityMap, type MapHandle } from '../components/ActivityMap';
+import { CHART_COLORS, ScrubChart, type ChartSeries } from '../components/ScrubChart';
+import { StaticMap } from '../components/StaticMap';
 import { useSettings } from '../settings';
 import { GRADE_LEGEND } from '../lib/colors';
+
 
 export function ActivityPage() {
   const { id } = useParams<{ id: string }>();
@@ -18,9 +23,13 @@ export function ActivityPage() {
   const [act, setAct] = useState<Activity | null>(null);
   const [stream, setStream] = useState<Stream | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Range | null>(null);
+  const mapRef = useRef<MapHandle>(null);
+  const mapBoxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let alive = true;
+    setSelection(null);
     (async () => {
       try {
         const a = await getActivity(user.uid, id!);
@@ -38,6 +47,8 @@ export function ActivityPage() {
     };
   }, [user.uid, id]);
 
+  const derived = useMemo(() => (stream ? derive(stream) : null), [stream]);
+
   if (error)
     return (
       <div className="empty-state">
@@ -47,8 +58,27 @@ export function ActivityPage() {
     );
   if (!act) return <div className="spinner" />;
 
+  const hover = (i: number | null) => mapRef.current?.setHover(i);
+  const showOnMap = (r: Range) => {
+    setSelection(r);
+    mapBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
     <div className="activity-page">
+      <div ref={mapBoxRef} className="act-top-map">
+        {stream ? (
+          <ActivityMap ref={mapRef} stream={stream} selection={selection} />
+        ) : act.preview ? (
+          <StaticMap preview={act.preview} />
+        ) : null}
+        {selection && (
+          <button className="btn small act-map-clear" onClick={() => setSelection(null)}>
+            Mostra tutta l'uscita
+          </button>
+        )}
+      </div>
+
       <ActivityHeader
         act={act}
         onRename={async (name) => {
@@ -60,9 +90,29 @@ export function ActivityPage() {
           navigate('/', { replace: true });
         }}
       />
-      <SummaryGrid act={act} />
-      {stream ? <Analysis act={act} stream={stream} /> : <div className="spinner" />}
+      <MainStats act={act} />
+
+      {stream && derived ? (
+        <>
+          <ActivitySegments act={act} stream={stream} onPick={showOnMap} />
+          <Sections act={act} stream={stream} derived={derived} onScrub={hover} />
+          <Analysis act={act} stream={stream} derived={derived} selection={selection} setSelection={setSelection} onHover={hover} />
+          <OtherStats act={act} />
+        </>
+      ) : (
+        <div className="spinner" />
+      )}
     </div>
+  );
+}
+
+function DeviceIcon() {
+  return (
+    <svg className="sport-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="4" y="9" width="10" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="9" cy="17" r="1.3" fill="currentColor" />
+      <path d="M15 7a5 5 0 0 1 4 4M15 3a9 9 0 0 1 8 8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
   );
 }
 
@@ -77,9 +127,19 @@ function ActivityHeader({
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(act.name);
+  const user = useUser();
   return (
     <div className="activity-header">
       <div className="activity-header-main">
+        <div className="feed-head">
+          <Avatar user={user} size={52} />
+          <div className="feed-who">
+            <div className="feed-name">{user.displayName ?? 'Io'}</div>
+            <div className="feed-meta">
+              <SportIcon sport={act.sport} /> {dateAt(act.startTime, act.tzOffset)}
+            </div>
+          </div>
+        </div>
         {editing ? (
           <form
             className="rename"
@@ -100,9 +160,15 @@ function ActivityHeader({
             {act.name}
           </h1>
         )}
-        <div className="muted">
-          {dateLong(act.startTime)} · {sportLabel(act.sport)}
-          {act.device ? ` · ${act.device}` : ''}
+        <div className="activity-tags">
+          <span>
+            <SportIcon sport={act.sport} /> {sportFull(act.sport, act.subSport)}
+          </span>
+          {act.device && (
+            <span>
+              <DeviceIcon /> {prettyDevice(act.device)}
+            </span>
+          )}
         </div>
       </div>
       <div className="activity-header-actions">
@@ -125,45 +191,187 @@ function ActivityHeader({
 function Stat({ v, u, l }: { v: string; u?: string; l: string }) {
   return (
     <div className="stat">
+      <div className="stat-l">{l}</div>
       <div className="stat-v">
         {v}
         {u && v !== DASH && <small> {u}</small>}
       </div>
-      <div className="stat-l">{l}</div>
     </div>
   );
 }
 
-function SummaryGrid({ act }: { act: Activity }) {
-  const { settings } = useSettings();
-  const t = tss(act.np ?? NaN, act.movingTime, settings.ftp ?? 0);
-  const wkg = settings.weightKg && act.np ? act.np / settings.weightKg : NaN;
+/** I dati principali, subito sotto la mappa (come Strava). */
+function MainStats({ act }: { act: Activity }) {
   return (
-    <div className="stat-grid">
+    <div className="stat-grid main-stats">
       <Stat v={km(act.distance)} u="km" l="Distanza" />
+      <Stat v={n0(act.elevGain)} u="m" l="Dislivello positivo" />
       <Stat v={duration(act.movingTime)} l="Tempo in movimento" />
-      <Stat v={n0(act.elevGain)} u="m" l="Dislivello" />
+      {act.hasPower ? <Stat v={n0(act.avgPower)} u="W" l="Potenza media" /> : <Stat v={kmh(act.maxSpeed)} u="km/h" l="Velocità max" />}
       <Stat v={kmh(act.avgSpeed)} u="km/h" l="Velocità media" />
-      {act.hasPower && (
-        <>
-          <Stat v={n0(act.avgPower)} u="W" l="Potenza media" />
-          <Stat v={n0(act.np)} u="W" l="Potenza normalizzata" />
-          {settings.weightKg ? <Stat v={n2(wkg)} u="W/kg" l="NP per kg" /> : null}
-          {settings.ftp ? (
-            <>
-              <Stat v={n2(t.if)} l="Intensità (IF)" />
-              <Stat v={n0(t.tss)} l="Carico (TSS)" />
-            </>
-          ) : null}
-          <Stat v={n0(act.kj)} u="kJ" l="Lavoro" />
-        </>
-      )}
-      {act.hasHr && <Stat v={n0(act.avgHr)} u="bpm" l="Cardio medio" />}
-      {act.hasHr && <Stat v={n0(act.maxHr)} u="bpm" l="Cardio max" />}
-      {act.avgCad != null && <Stat v={n0(act.avgCad)} u="rpm" l="Cadenza media" />}
-      <Stat v={duration(act.elapsedTime)} l="Tempo totale" />
-      {act.avgTemp != null && <Stat v={n0(act.avgTemp)} u="°C" l="Temperatura" />}
+      {act.hasHr ? <Stat v={n0(act.avgHr)} u="bpm" l="FC media" /> : <Stat v={duration(act.elapsedTime)} l="Tempo totale" />}
     </div>
+  );
+}
+
+/** Dati secondari, in fondo. */
+function OtherStats({ act }: { act: Activity }) {
+  return (
+    <Section title="Altri dati">
+      <div className="stat-grid">
+        <Stat v={duration(act.elapsedTime)} l="Tempo totale" />
+        {act.avgCad != null && <Stat v={n0(act.avgCad)} u="rpm" l="Cadenza media" />}
+        {act.avgTemp != null && <Stat v={n0(act.avgTemp)} u="°C" l="Temperatura" />}
+        {act.hasPower && <Stat v={n0(act.kj)} u="kJ" l="Lavoro" />}
+        {act.device && <Stat v={prettyDevice(act.device) ?? DASH} l="Dispositivo" />}
+      </div>
+    </Section>
+  );
+}
+
+function Section({ title, children, extra }: { title: string; children: ReactNode; extra?: ReactNode }) {
+  return (
+    <section className="act-section">
+      <div className="act-section-head">
+        <h2>{title}</h2>
+        {extra}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Segmenti percorsi in questa uscita (ogni passaggio); toccandone uno si mostra il tratto sulla mappa. */
+function ActivitySegments({ act, stream, onPick }: { act: Activity; stream: Stream; onPick: (r: Range) => void }) {
+  const user = useUser();
+  const [list, setList] = useState<ActivityEffort[] | null>(null);
+  useEffect(() => {
+    if (!stream.lat) return;
+    let alive = true;
+    effortsForActivity(user.uid, act, stream)
+      .then((l) => alive && setList(l))
+      .catch(() => alive && setList([]));
+    return () => {
+      alive = false;
+    };
+  }, [user.uid, act, stream]);
+  if (!stream.lat) return null;
+  return (
+    <Section title="Segmenti">
+      {!list ? (
+        <p className="muted">Cerco i segmenti…</p>
+      ) : list.length === 0 ? (
+        <p className="muted">
+          Nessun segmento in questa uscita. Per crearne uno seleziona un tratto in <b>Analisi</b> qui sotto.
+        </p>
+      ) : (
+        <ul className="act-segments">
+          {list.map(({ segment, effort, rank, of }) => (
+            <li key={effort.id}>
+              <button className="act-seg-row" onClick={() => onPick({ a: effort.a, b: effort.b })} title="Mostra il tratto sulla mappa">
+                <span className={'rank' + (rank === 1 ? ' pr' : rank <= 3 ? ' top' : '')}>{rank === 1 ? 'PR' : `${rank}°`}</span>
+                <span className="act-seg-name">
+                  <b>{segment.name}</b>
+                  <small className="muted">
+                    {km(segment.distance)} km · {n1(segment.avgGrade)}% · {rank}° di {of}
+                  </small>
+                </span>
+                <span className="act-seg-time">
+                  <b>{duration(effort.elapsed)}</b>
+                  <small className="muted">
+                    {kmh(effort.avgSpeed)} km/h{effort.avgPower ? ` · ${effort.avgPower} W` : ''}
+                  </small>
+                </span>
+              </button>
+              <Link className="act-seg-link" to={`/segmento/${segment.id}`} aria-label={`Classifica di ${segment.name}`}>
+                ›
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+/** Asse x dei grafici: distanza se c'è, altrimenti tempo. */
+export function xAxis(s: Stream): { x: Float64Array; fmt: (v: number) => string } {
+  if (s.dist) return { x: s.dist, fmt: (v) => `${km(v)} km` };
+  return { x: s.t, fmt: (v) => duration(v) };
+}
+
+/** Sezioni Potenza, Dislivello, Velocità e FC: grafico scorribile e, sotto, media e massima. */
+function Sections({ act, stream, derived, onScrub }: { act: Activity; stream: Stream; derived: Derived; onScrub: (i: number | null) => void }) {
+  const { settings } = useSettings();
+  const all = useMemo(() => rangeStats(stream, derived), [stream, derived]);
+  const { x, fmt } = useMemo(() => xAxis(stream), [stream]);
+  const sm = (a: Float64Array, sec: number) => smoothTime(stream.t, a, sec);
+
+  const power = useMemo(() => (stream.pow ? sm(stream.pow, 5) : null), [stream]);
+  const speed = useMemo(() => (stream.spd ? sm(stream.spd.map((v) => v * 3.6), 5) : null), [stream]);
+  const hr = useMemo(() => (stream.hr ? sm(stream.hr, 3) : null), [stream]);
+  const alt = derived.altS ?? stream.alt;
+  const altRange = useMemo(() => {
+    if (!alt) return null;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const v of alt) {
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    return { lo, hi };
+  }, [alt]);
+
+  const chart = (s: ChartSeries) => <ScrubChart x={x} xFmt={fmt} series={[s]} panelHeight={130} onScrub={onScrub} />;
+  const t = tss(all.np, all.moving, settings.ftp ?? 0);
+
+  return (
+    <>
+      {power && (
+        <Section title="Potenza">
+          {chart({ key: 'pow', label: 'Potenza', unit: 'W', color: CHART_COLORS.pow, values: power, fmt: n0, avg: all.avgPower, zero: true })}
+          <div className="stat-grid">
+            <Stat v={n0(all.avgPower)} u="W" l="Media" />
+            <Stat v={n0(all.maxPower)} u="W" l="Massima" />
+            <Stat v={n0(all.np)} u="W" l="Normalizzata" />
+            {settings.weightKg ? <Stat v={n2(all.np / settings.weightKg)} u="W/kg" l="NP per kg" /> : null}
+            {settings.ftp ? <Stat v={n2(t.if)} l="Intensità (IF)" /> : null}
+            {settings.ftp ? <Stat v={n0(t.tss)} l="Carico (TSS)" /> : null}
+          </div>
+        </Section>
+      )}
+      {alt && altRange && (
+        <Section title="Dislivello">
+          {chart({ key: 'alt', label: 'Quota', unit: 'm', color: CHART_COLORS.alt, values: alt, fmt: n0, fill: true })}
+          <div className="stat-grid">
+            <Stat v={n0(act.elevGain)} u="m" l="Salita" />
+            <Stat v={n0(all.elevLoss)} u="m" l="Discesa" />
+            <Stat v={n0(altRange.hi)} u="m" l="Quota massima" />
+            <Stat v={n0(altRange.lo)} u="m" l="Quota minima" />
+          </div>
+        </Section>
+      )}
+      {speed && (
+        <Section title="Velocità">
+          {chart({ key: 'spd', label: 'Velocità', unit: 'km/h', color: CHART_COLORS.spd, values: speed, fmt: n1, avg: all.avgSpeed * 3.6, zero: true })}
+          <div className="stat-grid">
+            <Stat v={kmh(all.avgSpeed)} u="km/h" l="Media" />
+            <Stat v={kmh(all.maxSpeed)} u="km/h" l="Massima" />
+            <Stat v={duration(all.moving)} l="In movimento" />
+          </div>
+        </Section>
+      )}
+      {hr && (
+        <Section title="Frequenza cardiaca">
+          {chart({ key: 'hr', label: 'FC', unit: 'bpm', color: CHART_COLORS.hr, values: hr, fmt: n0, avg: all.avgHr })}
+          <div className="stat-grid">
+            <Stat v={n0(all.avgHr)} u="bpm" l="Media" />
+            <Stat v={n0(all.maxHr)} u="bpm" l="Massima" />
+            {settings.maxHr ? <Stat v={n0((all.avgHr / settings.maxHr) * 100)} u="%" l="Della FC max" /> : null}
+          </div>
+        </Section>
+      )}
+    </>
   );
 }
 
@@ -174,26 +382,55 @@ const SMOOTHING = [
   { v: 30, l: '30s' },
 ];
 
-function Analysis({ act, stream }: { act: Activity; stream: Stream }) {
-  const derived = useMemo(() => derive(stream), [stream]);
-  const mapRef = useRef<MapHandle>(null);
+/** Analisi dettagliata: tutti i canali insieme, selezione di un tratto e creazione dei segmenti. */
+function Analysis({
+  act,
+  stream,
+  derived,
+  selection,
+  setSelection,
+  onHover,
+}: {
+  act: Activity;
+  stream: Stream;
+  derived: Derived;
+  selection: Range | null;
+  setSelection: (r: Range | null) => void;
+  onHover: (i: number | null) => void;
+}) {
   const [xMode, setXMode] = useState<XMode>(stream.dist ? 'dist' : 'time');
   const [smoothing, setSmoothing] = useState(3);
-  const [selection, setSelection] = useState<Range | null>(null);
   const [zoom, setZoom] = useState<Range | null>(null);
   const [touchSelect, setTouchSelect] = useState(false);
   const coarse = useMemo(() => matchMedia('(pointer: coarse)').matches, []);
+  const user = useUser();
+  const navigate = useNavigate();
 
   const stats = useMemo(
     () => (selection ? rangeStats(stream, derived, selection.a, selection.b) : rangeStats(stream, derived)),
     [stream, derived, selection],
   );
 
+  async function createFromSelection(sel: Range) {
+    const a = Math.min(sel.a, sel.b);
+    const b = Math.max(sel.a, sel.b);
+    const suggested = stats.avgGrade > 3 ? `Salita del ${dateAt(act.startTime, act.tzOffset).split(' alle')[0]}` : 'Nuovo segmento';
+    const name = prompt('Nome del segmento', suggested)?.trim();
+    if (!name) return;
+    try {
+      const id = await createSegment(user.uid, buildSegment(name, act, stream, a, b));
+      navigate(`/segmento/${id}`);
+    } catch (e) {
+      alert((e as Error).message);
+    }
+  }
+
   return (
-    <div className="analysis">
-      <div className="analysis-map">
-        <ActivityMap ref={mapRef} stream={stream} selection={selection} />
-      </div>
+    <Section title="Analisi">
+      <p className="muted section-hint">
+        Seleziona un tratto sul grafico ({coarse ? 'premi "Seleziona tratto" e trascina' : 'trascina col mouse'}) per vederne
+        le medie o crearne un segmento.
+      </p>
       <div className="analysis-chart">
         <AveragesBar stats={stats} selection={!!selection} act={act} />
         <div className="chart-controls">
@@ -224,6 +461,11 @@ function Analysis({ act, stream }: { act: Activity; stream: Stream }) {
               <button className="btn small" onClick={() => setZoom(selection)}>
                 Zoom sul tratto
               </button>
+              {stream.lat && (
+                <button className="btn small primary" onClick={() => createFromSelection(selection)}>
+                  Crea segmento
+                </button>
+              )}
               <button className="btn small ghost" onClick={() => setSelection(null)}>
                 Annulla selezione
               </button>
@@ -243,7 +485,7 @@ function Analysis({ act, stream }: { act: Activity; stream: Stream }) {
           selection={selection}
           zoom={zoom}
           touchSelect={touchSelect}
-          onHover={(i) => mapRef.current?.setHover(i)}
+          onHover={onHover}
           onSelect={setSelection}
         />
         {derived.grade && (
@@ -258,7 +500,7 @@ function Analysis({ act, stream }: { act: Activity; stream: Stream }) {
           </div>
         )}
       </div>
-    </div>
+    </Section>
   );
 }
 

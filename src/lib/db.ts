@@ -20,6 +20,10 @@ import type { Activity, Settings } from './types';
 import { decodeStream, type Stream } from './stream';
 import type { ParsedActivity } from './parseClient';
 
+/** Evento lanciato quando vengono importate uscite nuove: l'elenco si ricarica. */
+export const ACTIVITIES_CHANGED = 'apex:activities-changed';
+export const notifyActivitiesChanged = () => window.dispatchEvent(new Event(ACTIVITIES_CHANGED));
+
 /** Limite di un documento Firestore: 1 MiB. Teniamo margine. */
 const PART_SIZE = 900_000;
 
@@ -88,6 +92,12 @@ export async function allStartTimes(uid: string): Promise<number[]> {
     snap = await getDocs(activitiesCol(uid));
   }
   return snap.docs.map((d) => (d.data() as Activity).startTime).sort((a, b) => a - b);
+}
+
+/** Tutte le uscite (solo i riepiloghi, senza stream). */
+export async function allActivities(uid: string): Promise<Activity[]> {
+  const snap = await getDocs(activitiesCol(uid));
+  return snap.docs.map((d) => d.data() as Activity);
 }
 
 export async function renameActivity(uid: string, id: string, name: string) {

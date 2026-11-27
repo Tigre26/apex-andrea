@@ -1,0 +1,109 @@
+import { expect, it } from 'vitest';
+import { buildSegment, effortsIn, findEfforts, type Segment } from '../segments';
+import type { Stream } from '../stream';
+import type { Activity } from '../types';
+
+/** Percorso finto: punti [lat, lng] percorsi a velocità costante (m/s), un campione al secondo. */
+function track(path: [number, number][], speed = 8, jitter = 0): Stream {
+  const lat: number[] = [];
+  const lng: number[] = [];
+  const dist: number[] = [];
+  let d = 0;
+  let seed = 1;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
+  for (let k = 0; k < path.length - 1; k++) {
+    const [la1, lo1] = path[k];
+    const [la2, lo2] = path[k + 1];
+    const legM = Math.hypot((la2 - la1) * 111195, (lo2 - lo1) * 111195 * Math.cos((la1 * Math.PI) / 180));
+    const steps = Math.max(1, Math.round(legM / speed));
+    for (let i = 0; i < steps; i++) {
+      const f = i / steps;
+      lat.push(la1 + (la2 - la1) * f + rnd() * jitter);
+      lng.push(lo1 + (lo2 - lo1) * f + rnd() * jitter);
+      dist.push(d);
+      d += legM / steps;
+    }
+  }
+  const last = path[path.length - 1];
+  lat.push(last[0]);
+  lng.push(last[1]);
+  dist.push(d);
+  const n = lat.length;
+  return {
+    n,
+    t: Float64Array.from({ length: n }, (_, i) => i),
+    lat: Float64Array.from(lat),
+    lng: Float64Array.from(lng),
+    dist: Float64Array.from(dist),
+    alt: Float64Array.from(dist, (x) => 100 + x * 0.05),
+    spd: new Float64Array(n).fill(speed),
+  };
+}
+
+const act = (id: string): Activity =>
+  ({ id, name: id, startTime: 1_700_000_000, hasGps: true, bbox: [45, 10, 46, 11], importedAt: 1 }) as unknown as Activity;
+
+// strada nord: da Brescia verso la valle (~5,5 km)
+const ROAD: [number, number][] = [
+  [45.54, 10.215],
+  [45.56, 10.212],
+  [45.575, 10.21],
+  [45.59, 10.205],
+];
+
+function makeSegment(): Segment {
+  const s = track(ROAD);
+  // tratto centrale: dal 20% al 70% della traccia
+  const a = Math.round(s.n * 0.2);
+  const b = Math.round(s.n * 0.7);
+  return { ...buildSegment('Salita prova', act('origine'), s, a, b), id: 'seg1' };
+}
+
+it('crea un segmento con punti, lunghezza e riquadro', () => {
+  const seg = makeSegment();
+  expect(seg.distance).toBeGreaterThan(2500);
+  expect(seg.distance).toBeLessThan(3200);
+  expect(seg.points.length).toBeGreaterThan(20);
+  expect(seg.bbox[0]).toBeLessThan(seg.bbox[2]);
+});
+
+it('riconosce il passaggio sulla stessa strada, anche con errori GPS e a velocità diversa', () => {
+  const seg = makeSegment();
+  const other = track([[45.53, 10.216], ...ROAD, [45.6, 10.2]], 5, 0.00008);
+  const found = findEfforts(seg, other);
+  expect(found).toHaveLength(1);
+  const e = effortsIn(seg, act("altra"), other)[0];
+  // ~2,8 km a 5 m/s ≈ 560 s
+  expect(e.elapsed).toBeGreaterThan(450);
+  expect(e.elapsed).toBeLessThan(700);
+});
+
+it('registra tutti i passaggi della stessa uscita, ognuno col suo id', () => {
+  const seg = makeSegment();
+  const back: [number, number][] = [...ROAD].reverse();
+  // su, giù (in senso opposto: non vale), di nuovo su
+  const s = track([...ROAD, ...back.slice(1), ...ROAD.slice(1)]);
+  expect(findEfforts(seg, s)).toHaveLength(2);
+  const list = effortsIn(seg, act('doppia'), s);
+  expect(list).toHaveLength(2);
+  expect(new Set(list.map((e) => e.id)).size).toBe(2);
+  expect(list[0].a).toBeLessThan(list[1].a);
+});
+
+it('non riconosce un percorso che parte e arriva vicino ma passa altrove', () => {
+  const seg = makeSegment();
+  const s0 = track(ROAD);
+  const a = Math.round(s0.n * 0.2);
+  const b = Math.round(s0.n * 0.7);
+  const start: [number, number] = [s0.lat![a], s0.lng![a]];
+  const end: [number, number] = [s0.lat![b], s0.lng![b]];
+  // deviazione di ~800 m verso est a metà
+  const detour = track([start, [(start[0] + end[0]) / 2, start[1] + 0.01], end]);
+  expect(findEfforts(seg, detour)).toHaveLength(0);
+});
+
+it('non riconosce il segmento percorso al contrario', () => {
+  const seg = makeSegment();
+  const s = track([...ROAD].reverse());
+  expect(findEfforts(seg, s)).toHaveLength(0);
+});

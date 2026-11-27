@@ -165,3 +165,120 @@ pre { background: var(--bg); padding: .75rem; border-radius: 8px; overflow-x: au
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
   box-shadow: 0 6px 24px rgba(0,0,0,.35); max-width: calc(100vw - 2rem);
 }
+
+/* Elenco in stile feed (home) */
+.feed { max-width: 720px; margin: 0 auto; }
+.feed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
+.feed-card { display: block; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); overflow: hidden; }
+.feed-card:hover { border-color: #3a4352; }
+.feed-card > .feed-head { padding: 1rem 1rem 0; }
+.feed-head { display: flex; gap: .8rem; align-items: center; }
+.feed-who { min-width: 0; }
+.feed-name { font-weight: 700; font-size: 1.05rem; }
+.feed-meta { color: var(--muted); font-size: .88rem; display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+.feed-title { font-size: 1.45rem; line-height: 1.2; font-weight: 800; margin: .8rem 1rem .6rem; }
+.feed-stats { display: flex; gap: 1.6rem; padding: 0 1rem 1rem; flex-wrap: wrap; }
+.feed-stats div { display: flex; flex-direction: column; }
+.feed-stats span { color: var(--muted); font-size: .85rem; }
+.feed-stats b { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.avatar { flex: none; border-radius: 50%; object-fit: cover; background: var(--bg2); }
+.avatar-initial { display: flex; align-items: center; justify-content: center; color: #fff; background: var(--accent); font-weight: 700; }
+.sport-icon { width: 1.15em; height: 1.15em; flex: none; vertical-align: -.2em; }
+.static-map { position: relative; aspect-ratio: 2 / 1; background: #1d2a22; }
+.static-map svg { display: block; width: 100%; height: 100%; }
+.static-map-credit { position: absolute; right: .4rem; bottom: .25rem; font-size: .65rem; color: rgba(255,255,255,.75); text-shadow: 0 0 3px #000; }
+
+/* Dettaglio in stile Strava */
+.activity-header .feed-head { margin-bottom: .9rem; }
+.activity-header h1 { font-size: 1.8rem; font-weight: 800; line-height: 1.2; }
+.activity-tags { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; color: var(--muted); margin-top: .4rem; }
+.activity-tags span { display: inline-flex; align-items: center; gap: .35rem; }
+.stat-grid { gap: 1.1rem .75rem; padding: 1rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.stat { background: none; border: 0; padding: 0; text-align: center; }
+.stat-l { font-size: .85rem; margin-bottom: .1rem; }
+.stat-v { font-size: 1.45rem; font-weight: 700; }
+@media (max-width: 600px) {
+  .feed-card > .feed-head { padding: .9rem .9rem 0; }
+  .feed-title { font-size: 1.3rem; margin: .7rem .9rem .5rem; }
+  .feed-stats { gap: 1.2rem; padding: 0 .9rem .9rem; }
+  .feed-stats b { font-size: 1.2rem; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem .5rem; }
+  .stat { padding: 0; }
+  .stat-v { font-size: 1.35rem; }
+  .activity-header h1 { font-size: 1.5rem; }
+}
+@media (max-width: 600px) {
+  .feed-stats { gap: .9rem; flex-wrap: nowrap; }
+  .feed-stats b { font-size: 1.1rem; }
+  .feed-stats span { font-size: .8rem; }
+  .static-map { aspect-ratio: 16 / 10; }
+}
+
+/* Segmenti */
+.rank { flex: none; min-width: 2.4rem; height: 2rem; padding: 0 .4rem; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: .85rem; background: var(--bg2); color: var(--muted); border: 1px solid var(--line); }
+.rank.top { color: var(--text); }
+.rank.pr { background: var(--accent2); border-color: var(--accent2); color: #111; }
+.act-segments h3, .leader-head h3 { margin: 0 0 .5rem; }
+.act-segments ul, .leaderboard { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.act-segments li { display: flex; align-items: stretch; gap: .3rem; }
+.act-seg-row { flex: 1; min-width: 0; display: flex; gap: .7rem; align-items: center; text-align: left; padding: .5rem .6rem; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font: inherit; cursor: pointer; }
+.act-seg-row:hover { border-color: #3a4352; }
+.act-seg-name, .act-seg-time, .lb-main { display: flex; flex-direction: column; min-width: 0; }
+.act-seg-name { flex: 1; }
+.act-seg-name b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.act-seg-time { text-align: right; }
+.act-seg-name small, .act-seg-time small, .lb-main small { font-size: .78rem; }
+.act-seg-link { display: flex; align-items: center; padding: 0 .7rem; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; font-size: 1.4rem; }
+.leader-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-bottom: .4rem; }
+.leaderboard a { display: flex; align-items: center; gap: .7rem; padding: .5rem .6rem; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; color: var(--text); }
+.leaderboard a:hover { border-color: #3a4352; }
+.lb-main { flex: 1; }
+.lb-main b { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.lb-main small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-side { display: flex; flex-direction: column; align-items: flex-end; font-size: .82rem; color: var(--muted); white-space: nowrap; }
+.segment-map { padding: 0; overflow: hidden; }
+.segment-page h1 { font-size: 1.7rem; font-weight: 800; }
+.act-segments ul, .leaderboard { grid-template-columns: minmax(0, 1fr); }
+.act-segments li, .leaderboard li { min-width: 0; }
+.act-seg-time small { white-space: nowrap; }
+.act-seg-name b { white-space: normal; overflow: visible; }
+
+/* Pagina uscita: mappa in alto, dati, sezioni */
+.activity-page { max-width: 860px; margin: 0 auto; }
+.act-top-map { position: relative; margin: -1rem -1rem 1rem; scroll-margin-top: 60px; }
+.act-top-map .map { height: 46vh; min-height: 260px; border-radius: 0; border: 0; border-bottom: 1px solid var(--line); }
+.act-top-map .static-map { aspect-ratio: auto; height: 46vh; min-height: 260px; }
+.act-map-clear { position: absolute; left: 50%; bottom: .8rem; transform: translateX(-50%); z-index: 500; box-shadow: 0 4px 16px rgba(0,0,0,.4); }
+.main-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.act-section { border-top: 8px solid var(--bg2); margin: 0 -1rem; padding: 1.1rem 1rem .4rem; }
+.act-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-bottom: .6rem; }
+.act-section-head h2 { margin: 0; font-size: 1.3rem; font-weight: 800; }
+.act-section .stat-grid { border: 0; padding: .9rem 0 .6rem; }
+.section-hint { font-size: .88rem; margin: 0 0 .6rem; }
+.act-segments { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; grid-template-columns: minmax(0, 1fr); }
+
+/* Grafico scorribile */
+.scrub-chart { position: relative; width: 100%; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: ew-resize; background: #121419; border-radius: 10px; overflow: hidden; }
+.scrub-chart svg { display: block; }
+.sc-sep { stroke: var(--line); stroke-width: 1; }
+.sc-val { fill: var(--text); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sc-unit { fill: var(--muted); font-size: 12px; }
+.sc-cursor { stroke: rgba(255,255,255,.55); stroke-width: 1.5; }
+.sc-axis { stroke: var(--line); stroke-width: 1; }
+.sc-xlabel-bg { fill: #121419; }
+.sc-xlabel { fill: var(--text); font-size: 13px; font-weight: 600; }
+.sc-handle { fill: var(--accent); stroke: #fff; stroke-width: 1.5; }
+
+/* Classifica del segmento, stile Strava */
+.leaderboard li { display: flex; gap: .3rem; }
+.lb-row { flex: 1; min-width: 0; display: grid; grid-template-columns: 2.6rem 1fr auto auto auto; gap: .7rem; align-items: center; padding: .55rem .6rem; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.leaderboard li.on .lb-row { border-color: var(--accent); }
+.lb-date { color: var(--text); white-space: nowrap; }
+.lb-num { color: var(--muted); font-size: .88rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lb-time { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .act-top-map .map, .act-top-map .static-map { height: 40vh; }
+  .main-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lb-row { grid-template-columns: 2.3rem 1fr auto auto auto; gap: .45rem; padding: .5rem .45rem; font-size: .9rem; }
+  .act-section { padding: 1rem .9rem .3rem; }
+}

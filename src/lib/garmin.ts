@@ -3,7 +3,7 @@ import { BlobReader, Uint8ArrayWriter, ZipReader, configure } from '@zip.js/zip.
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import cfg from '../garmin-config.json';
-import { allStartTimes, saveActivity } from './db';
+import { allStartTimes, notifyActivitiesChanged, saveActivity } from './db';
 import { ParsePool } from './parseClient';
 
 configure({ useWebWorkers: false });
@@ -226,6 +226,7 @@ export async function syncGarmin(
             await saveActivity(uid, s, parsed.stream);
             addExisting(s.startTime);
             prog.imported++;
+            if (prog.imported % 10 === 0) notifyActivitiesChanged();
           }
         }
       } catch (e) {
@@ -250,6 +251,7 @@ export async function syncGarmin(
     lastSyncAt: Date.now(),
     ...(mode === 'all' && done ? { historyDone: true } : {}),
   });
+  if (prog.imported > 0) notifyActivitiesChanged();
   prog.phase = 'done';
   prog.current = undefined;
   prog.waiting = undefined;

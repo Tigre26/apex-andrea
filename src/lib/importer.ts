@@ -1,6 +1,6 @@
 import { BlobReader, BlobWriter, TextWriter, Uint8ArrayWriter, ZipReader, configure, type Entry } from '@zip.js/zip.js';
 import { ParsePool } from './parseClient';
-import { allStartTimes, saveActivity } from './db';
+import { allStartTimes, notifyActivitiesChanged, saveActivity } from './db';
 
 configure({ useWebWorkers: false });
 
@@ -170,6 +170,7 @@ export async function runImport(
   } finally {
     pool.terminate();
   }
+  if (prog.imported > 0) notifyActivitiesChanged();
   prog.phase = 'done';
   prog.current = undefined;
   emit();

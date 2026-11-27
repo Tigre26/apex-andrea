@@ -1,33 +1,44 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
+import type { User } from 'firebase/auth';
 import { useUser } from '../auth';
-import { listActivities } from '../lib/db';
+import { ACTIVITIES_CHANGED, listActivities } from '../lib/db';
 import type { Activity } from '../lib/types';
-import { date, duration, km, n0, sportLabel } from '../lib/format';
-import { TrackPreview } from '../components/TrackPreview';
-import { useSettings } from '../settings';
-import { tss } from '../lib/metrics';
+import { dateAt, duration, km, n0, prettyDevice, sportFull } from '../lib/format';
+import { StaticMap } from '../components/StaticMap';
+import { Avatar, SportIcon } from '../components/Avatar';
 
 const PAGE = 30;
 
+const newestFirst = (a: Activity, b: Activity) => b.startTime - a.startTime;
+
 export function ActivitiesPage() {
   const user = useUser();
-  const { settings } = useSettings();
   const [items, setItems] = useState<Activity[]>([]);
   const [cursor, setCursor] = useState<QueryDocumentSnapshot | undefined>();
   const [more, setMore] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const shown = useRef(PAGE);
 
   const load = useCallback(
     async (after?: QueryDocumentSnapshot) => {
       setLoading(true);
       try {
-        const r = await listActivities(user.uid, PAGE, after);
-        setItems((old) => (after ? [...old, ...r.items] : r.items));
+        // ricaricando dall'inizio teniamo almeno quante uscite erano già visibili
+        const size = after ? PAGE : Math.max(PAGE, shown.current);
+        const r = await listActivities(user.uid, size, after);
+        setItems((old) => {
+          const all = after ? [...old, ...r.items] : r.items;
+          const byId = new Map(all.map((a) => [a.id, a]));
+          const list = [...byId.values()].sort(newestFirst);
+          shown.current = list.length;
+          return list;
+        });
         setCursor(r.last);
-        setMore(r.items.length === PAGE);
+        setMore(r.items.length === size);
+        setError(null);
       } catch (e) {
         setError((e as Error).message);
       } finally {
@@ -39,13 +50,21 @@ export function ActivitiesPage() {
 
   useEffect(() => {
     load();
+    const reload = () => load();
+    const onVisible = () => document.visibilityState === 'visible' && load();
+    window.addEventListener(ACTIVITIES_CHANGED, reload);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener(ACTIVITIES_CHANGED, reload);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [load]);
 
   if (!loading && !error && items.length === 0)
     return (
       <div className="empty-state">
         <h2>Nessuna uscita</h2>
-        <p className="muted">Importa i tuoi file FIT o lo ZIP dell'export di Garmin/Strava.</p>
+        <p className="muted">Collega Garmin o importa i tuoi file FIT dalla pagina Importa.</p>
         <Link className="btn primary" to="/importa">
           Importa uscite
         </Link>
@@ -53,51 +72,14 @@ export function ActivitiesPage() {
     );
 
   return (
-    <div className="activities">
+    <div className="feed">
       {error && <p className="error">{error}</p>}
-      <ul className="activity-list">
-        {items.map((a) => {
-          const t = tss(a.np ?? NaN, a.movingTime, settings.ftp ?? 0).tss;
-          return (
-            <li key={a.id}>
-              <Link to={`/uscita/${a.id}`} className="activity-row">
-                <TrackPreview preview={a.preview} />
-                <div className="activity-main">
-                  <div className="activity-title">{a.name}</div>
-                  <div className="activity-date muted">
-                    {date(a.startTime)} · {sportLabel(a.sport)}
-                  </div>
-                  <div className="activity-stats">
-                    <span>
-                      <b>{km(a.distance)}</b> km
-                    </span>
-                    <span>
-                      <b>{duration(a.movingTime)}</b>
-                    </span>
-                    <span>
-                      <b>{n0(a.elevGain)}</b> m
-                    </span>
-                    {a.hasPower && (
-                      <span>
-                        <b>{n0(a.np ?? a.avgPower)}</b> W{a.np ? ' NP' : ''}
-                      </span>
-                    )}
-                    {a.avgHr && (
-                      <span>
-                        <b>{n0(a.avgHr)}</b> bpm
-                      </span>
-                    )}
-                    {Number.isFinite(t) && (
-                      <span>
-                        <b>{n0(t)}</b> TSS
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </Link>
-            </li>
-          );
-        })}
+      <ul className="feed-list">
+        {items.map((a) => (
+          <li key={a.id}>
+            <FeedCard a={a} user={user} />
+          </li>
+        ))}
       </ul>
       {loading && <div className="spinner" />}
       {more && !loading && items.length > 0 && (
@@ -107,4 +89,54 @@ export function ActivitiesPage() {
       )}
     </div>
   );
+}
+
+export function FeedCard({ a, user }: { a: Activity; user: User }) {
+  return (
+    <Link to={`/uscita/${a.id}`} className="feed-card">
+      <div className="feed-head">
+        <Avatar user={user} size={48} />
+        <div className="feed-who">
+          <div className="feed-name">{user.displayName ?? 'Io'}</div>
+          <div className="feed-meta">
+            {dateAt(a.startTime, a.tzOffset)}
+            {a.device ? ` · ${prettyDevice(a.device)}` : ''}
+          </div>
+          <div className="feed-meta">
+            <SportIcon sport={a.sport} /> {sportFull(a.sport, a.subSport)}
+          </div>
+        </div>
+      </div>
+      <h2 className="feed-title">{a.name}</h2>
+      <div className="feed-stats">
+        <div>
+          <span>Distanza</span>
+          <b>{km(a.distance)} km</b>
+        </div>
+        <div>
+          <span>Disl.</span>
+          <b>{n0(a.elevGain)} m</b>
+        </div>
+        <div>
+          <span>Tempo</span>
+          <b>{hm(a.movingTime)}</b>
+        </div>
+        {a.hasPower && (
+          <div>
+            <span>Potenza</span>
+            <b>{n0(a.avgPower)} W</b>
+          </div>
+        )}
+      </div>
+      <StaticMap preview={a.preview} />
+    </Link>
+  );
+}
+
+/** "1 h 7 m" come Strava; sotto l'ora "42 m 10 s". */
+function hm(sec: number): string {
+  if (!Number.isFinite(sec)) return duration(sec);
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return h > 0 ? `${h} h ${m} m` : `${m} m ${Math.round(sec % 60)} s`;
 }
