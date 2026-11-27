@@ -15,4 +15,11 @@ if (out === src && !src.includes(`'${uid}'`)) {
   process.exit(1);
 }
 writeFileSync(file, out);
+// anche il ponte Garmin deve conoscere il proprietario
+try {
+  const wf = 'worker/wrangler.toml';
+  writeFileSync(wf, readFileSync(wf, 'utf8').replace(/OWNER_UID = "[^"]*"/, `OWNER_UID = "${uid}"`));
+} catch {
+  /* ponte non presente */
+}
 console.log(`${file}: proprietario impostato a ${uid}. Ora: npx firebase deploy --only firestore:rules`);

@@ -8,6 +8,7 @@ import { DeniedPage } from './pages/DeniedPage';
 import { ActivitiesPage } from './pages/ActivitiesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { Logo } from './components/Logo';
+import { GarminAutoSync } from './components/GarminSync';
 
 const ActivityPage = lazy(() => import('./pages/ActivityPage').then((m) => ({ default: m.ActivityPage })));
 const ImportPage = lazy(() => import('./pages/ImportPage').then((m) => ({ default: m.ImportPage })));
@@ -62,6 +63,7 @@ export function App() {
           </Routes>
           </Suspense>
         </main>
+        <GarminAutoSync />
       </div>
     </SettingsProvider>
   );

@@ -7,3 +7,5 @@ dev-dist
 *-debug.log
 firebase-debug.*.log
 firestore-debug.log
+.wrangler
+chiave-garmin.txt

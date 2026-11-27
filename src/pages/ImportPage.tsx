@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useUser } from '../auth';
 import { runImport, type ImportProgress } from '../lib/importer';
+import { GarminSyncCard } from '../components/GarminSync';
 
 export function ImportPage() {
   const user = useUser();
@@ -32,6 +33,7 @@ export function ImportPage() {
   return (
     <div className="import-page">
       <h1>Importa uscite</h1>
+      <GarminSyncCard />
       <div
         className={'dropzone' + (over ? ' over' : '') + (running ? ' busy' : '')}
         onDragOver={(e) => {

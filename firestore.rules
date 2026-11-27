@@ -9,7 +9,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function ownerUid() {
-      return 'REPLACE_WITH_OWNER_UID';
+      return '7T1ZrO15RVeD9LngTXcgAe4EZpV2';
     }
 
     function isOwner(uid) {

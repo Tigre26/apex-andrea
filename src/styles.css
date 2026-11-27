@@ -156,3 +156,12 @@ pre { background: var(--bg); padding: .75rem; border-radius: 8px; overflow-x: au
   .stat-v { font-size: 1.05rem; }
   h1 { font-size: 1.25rem; }
 }
+
+/* Garmin */
+.row-buttons { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0; }
+.garmin-toast {
+  position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 1000;
+  display: flex; align-items: center; gap: .6rem; padding: .6rem .8rem;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: 0 6px 24px rgba(0,0,0,.35); max-width: calc(100vw - 2rem);
+}

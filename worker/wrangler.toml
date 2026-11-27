@@ -1,0 +1,14 @@
+# Ponte Apex ↔ Garmin Connect Personal API (Cloudflare Workers, piano gratuito).
+# Pubblicazione e chiave: collega-garmin.bat nella cartella principale.
+name = "apex-garmin"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+# UID del proprietario dell'app (lo stesso di firestore.rules).
+OWNER_UID = "7T1ZrO15RVeD9LngTXcgAe4EZpV2"
+FIREBASE_PROJECT_ID = "apex-e82a8"
+ALLOWED_ORIGINS = "https://apex-e82a8.web.app,https://apex-e82a8.firebaseapp.com,http://localhost:5173"
+
+# Segreto (non sta qui): GARMIN_API_KEY, impostato con "npx wrangler secret put GARMIN_API_KEY".

@@ -1,4 +1,4 @@
-export type ActivitySource = 'fit' | 'strava';
+export type ActivitySource = 'fit' | 'strava' | 'garmin';
 
 /** Documento /users/{uid}/activities/{id}. Lo stream completo sta in /users/{uid}/streams/{id}. */
 export interface Activity {
