@@ -122,3 +122,17 @@ it("scarta subito, con l'indice delle celle, le uscite che non passano dal segme
   // senza indice si controlla solo il riquadro
   expect(mayContain(seg, act('vecchia'))).toBe(true);
 });
+
+it('riconosce il passaggio anche con la registrazione "smart" (un punto ogni 60-90 m)', () => {
+  const seg = makeSegment();
+  for (const gap of [60, 75, 90]) {
+    // traccia spostata di mezzo intervallo: nessun punto cade vicino alla partenza del segmento
+    const dense = track([[45.535, 10.2155], ...ROAD, [45.6, 10.2]], 1, 0.00002);
+    const keep: number[] = [];
+    let next = gap / 2;
+    for (let i = 0; i < dense.n; i++) if (dense.dist![i] >= next) { keep.push(i); next += gap; }
+    const pick = (arr: Float64Array) => Float64Array.from(keep, (i) => arr[i]);
+    const sparse: Stream = { n: keep.length, t: pick(dense.t), lat: pick(dense.lat!), lng: pick(dense.lng!), dist: pick(dense.dist!), alt: pick(dense.alt!), spd: pick(dense.spd!) };
+    expect(findEfforts(seg, sparse), `intervallo ${gap} m`).toHaveLength(1);
+  }
+});

@@ -354,3 +354,5 @@ pre { background: var(--bg); padding: .75rem; border-radius: 8px; overflow-x: au
 }
 .lb-sort { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin: .8rem 0 .5rem; font-size: .88rem; }
 .lb-hl { color: var(--text); font-weight: 600; }
+.lb-count { color: var(--muted); font-weight: 600; }
+.lb-pow { min-width: 3.4rem; text-align: right; }

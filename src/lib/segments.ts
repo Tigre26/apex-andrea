@@ -77,13 +77,6 @@ const segmentsCol = (uid: string) => collection(db, 'users', uid, 'segments');
 const segmentDoc = (uid: string, id: string) => doc(db, 'users', uid, 'segments', id);
 const effortsCol = (uid: string, sid: string) => collection(db, 'users', uid, 'segments', sid, 'efforts');
 
-/** Distanza approssimata in metri (equirettangolare, precisa sulle brevi distanze). */
-function fd(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const x = (lng2 - lng1) * Math.cos(((lat1 + lat2) * Math.PI) / 360);
-  const y = lat2 - lat1;
-  return Math.sqrt(x * x + y * y) * 111_195;
-}
-
 const segStart = (s: Segment): [number, number] => [s.points[0], s.points[1]];
 const segEnd = (s: Segment): [number, number] => [s.points[s.points.length - 2], s.points[s.points.length - 1]];
 
@@ -128,6 +121,27 @@ export function buildSegment(name: string, act: Activity, s: Stream, a: number, 
   };
 }
 
+/**
+ * Distanza (m) del punto (pLat, pLng) dal tratto di traccia tra i campioni i e i+1.
+ * Serve con la registrazione "smart" dei Garmin, dove tra un punto e l'altro ci possono essere 50-100 m.
+ * Restituisce anche f (0..1): dove cade la proiezione lungo il tratto.
+ */
+function edgeDist(lat: Float64Array, lng: Float64Array, i: number, pLat: number, pLng: number): { d: number; f: number } {
+  const j = i + 1 < lat.length ? i + 1 : i;
+  const k = Math.cos((pLat * Math.PI) / 180) * 111_195;
+  const ax = (lng[i] - pLng) * k;
+  const ay = (lat[i] - pLat) * 111_195;
+  const bx = (lng[j] - pLng) * k;
+  const by = (lat[j] - pLat) * 111_195;
+  const vx = bx - ax;
+  const vy = by - ay;
+  const len2 = vx * vx + vy * vy;
+  const f = len2 > 0 ? Math.max(0, Math.min(1, -(ax * vx + ay * vy) / len2)) : 0;
+  const x = ax + vx * f;
+  const y = ay + vy * f;
+  return { d: Math.sqrt(x * x + y * y), f };
+}
+
 /** Trova i passaggi sul segmento in uno stream: coppie di indici [a, b]. */
 export function findEfforts(seg: Segment, s: Stream): { a: number; b: number }[] {
   const { lat, lng, dist } = s;
@@ -135,17 +149,18 @@ export function findEfforts(seg: Segment, s: Stream): { a: number; b: number }[]
   const [sLat, sLng] = segStart(seg);
   const [eLat, eLng] = segEnd(seg);
   const out: { a: number; b: number }[] = [];
+  const last = s.n - 1;
   let i = 0;
-  while (i < s.n) {
+  while (i < last) {
     // prossimo avvicinamento alla partenza: il punto più vicino di quel passaggio
     let a = -1;
     let bestA = Infinity;
-    for (; i < s.n; i++) {
-      const d = fd(lat[i], lng[i], sLat, sLng);
+    for (; i < last; i++) {
+      const { d, f } = edgeDist(lat, lng, i, sLat, sLng);
       if (d < END_RADIUS) {
         if (d < bestA) {
           bestA = d;
-          a = i;
+          a = f > 0.5 ? i + 1 : i;
         }
       } else if (a >= 0) break;
     }
@@ -155,19 +170,19 @@ export function findEfforts(seg: Segment, s: Stream): { a: number; b: number }[]
     const maxD = dist[a] + seg.distance * 1.25 + 100;
     let b = -1;
     let bestB = Infinity;
-    for (let j = a + 1; j < s.n && dist[j] <= maxD; j++) {
-      if (dist[j] < minD) continue;
-      const d = fd(lat[j], lng[j], eLat, eLng);
+    for (let j = a; j < last && dist[j] <= maxD; j++) {
+      if (dist[j + 1] < minD) continue;
+      const { d, f } = edgeDist(lat, lng, j, eLat, eLng);
       if (d < END_RADIUS) {
         if (d < bestB) {
           bestB = d;
-          b = j;
+          b = f > 0.5 ? j + 1 : j;
         }
       } else if (b >= 0) break;
     }
-    if (b >= 0 && followsPath(seg, s, a, b)) {
+    if (b > a && followsPath(seg, s, a, b)) {
       out.push({ a, b });
-      i = Math.max(i, b + 1);
+      i = Math.max(i, b);
     }
   }
   return out;
@@ -179,7 +194,9 @@ function followsPath(seg: Segment, s: Stream, a: number, b: number): boolean {
   const lng = s.lng!;
   const dist = s.dist!;
   const m = seg.points.length / 2;
-  let p = a;
+  const from = Math.max(0, a - 1);
+  const to = Math.min(s.n - 1, b + 1);
+  let p = from;
   let hits = 0;
   for (let k = 0; k < m; k++) {
     const pl = seg.points[2 * k];
@@ -187,8 +204,8 @@ function followsPath(seg: Segment, s: Stream, a: number, b: number): boolean {
     const limit = dist[a] + Math.min(k * seg.step, seg.distance) * 1.25 + 150;
     let best = Infinity;
     let bestQ = p;
-    for (let q = p; q <= b && dist[q] <= limit; q++) {
-      const d = fd(lat[q], lng[q], pl, pg);
+    for (let q = p; q < to && dist[q] <= limit; q++) {
+      const { d } = edgeDist(lat, lng, q, pl, pg);
       if (d < best) {
         best = d;
         bestQ = q;
@@ -202,8 +219,11 @@ function followsPath(seg: Segment, s: Stream, a: number, b: number): boolean {
   return hits / m >= MIN_COVER;
 }
 
-/** Versione del formato dei passaggi: con la 2 si salvano tutti i passaggi, non solo il migliore. */
-export const EFFORTS_VERSION = 2;
+/**
+ * Versione del formato dei passaggi: con la 2 si salvano tutti i passaggi, non solo il migliore;
+ * con la 3 si riconoscono anche le tracce con pochi punti (registrazione "smart"). Cambiandola, i segmenti si ricontrollano da capo.
+ */
+export const EFFORTS_VERSION = 3;
 
 /** Tutti i passaggi del segmento in un'uscita, in ordine di percorrenza. */
 export function effortsIn(seg: Segment, act: Activity, s: Stream): Effort[] {

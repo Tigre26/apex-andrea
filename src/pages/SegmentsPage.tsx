@@ -223,7 +223,9 @@ export function SegmentPage() {
 
       <section className="act-section">
         <div className="act-section-head">
-          <h2>I miei passaggi</h2>
+          <h2>
+            I miei passaggi{efforts && efforts.length > 0 && <span className="lb-count"> · {efforts.length}</span>}
+          </h2>
           {!scanning && (
             <button className="btn ghost small" onClick={() => runScan(seg, true)}>
               Ricontrolla tutte le uscite
@@ -278,23 +280,15 @@ function sortEfforts(list: Effort[], sort: SortKey): Effort[] {
 }
 
 function EffortRow({ e, rank, on, sort, onPick }: { e: Effort; rank: number; on: boolean; sort: SortKey; onPick: (id: string) => void }) {
-  const extra =
-    sort === 'power'
-      ? e.avgPower != null
-        ? `${e.avgPower} W`
-        : '– W'
-      : e.avgHr != null
-        ? `${e.avgHr} bpm`
-        : e.avgPower != null
-          ? `${e.avgPower} W`
-          : '';
+  // Potenza media del passaggio; vuoto se il passaggio non ha il misuratore.
+  const extra = e.avgPower != null ? `${e.avgPower} W` : '';
   return (
     <li className={on ? 'on' : ''}>
       <button className="lb-row" onClick={() => onPick(e.id)} title="Mostra nel grafico">
         <span className={'rank' + (rank === 1 ? ' pr' : rank <= 3 ? ' top' : '')}>{rank === 1 ? 'PR' : `${rank}°`}</span>
         <span className="lb-date">{shortDate(e.startTime, e.tzOffset)}</span>
         <span className="lb-num">{kmh(e.avgSpeed)} km/h</span>
-        <span className={'lb-num' + (sort === 'power' ? ' lb-hl' : '')}>{extra}</span>
+        <span className={'lb-num lb-pow' + (sort === 'power' ? ' lb-hl' : '')}>{extra}</span>
         <b className="lb-time">{duration(e.elapsed)}</b>
       </button>
       <Link className="act-seg-link" to={`/uscita/${e.activityId}`} aria-label={`Apri l'uscita ${e.activityName}`}>
