@@ -7,7 +7,7 @@ import type { Stream } from '../lib/stream';
 import { derive, rangeStats, smoothTime, tss, type Derived, type RangeStats } from '../lib/metrics';
 import { DASH, dateAt, duration, km, kmh, n0, n1, n2, prettyDevice, sportFull } from '../lib/format';
 import { Avatar, SportIcon } from '../components/Avatar';
-import { buildSegment, createSegment, effortsForActivity, type ActivityEffort } from '../lib/segments';
+import { effortsForActivity, type ActivityEffort } from '../lib/segments';
 import { ActivityChart, type Range, type XMode } from '../components/ActivityChart';
 import { ActivityMap, type MapHandle } from '../components/ActivityMap';
 import { CHART_COLORS, ScrubChart, type ChartSeries } from '../components/ScrubChart';
@@ -257,12 +257,19 @@ function ActivitySegments({ act, stream, onPick }: { act: Activity; stream: Stre
   }, [user.uid, act, stream]);
   if (!stream.lat) return null;
   return (
-    <Section title="Segmenti">
+    <Section
+      title="Segmenti"
+      extra={
+        <Link className="btn small primary" to={`/uscita/${act.id}/nuovo-segmento`}>
+          + Crea segmento
+        </Link>
+      }
+    >
       {!list ? (
         <p className="muted">Cerco i segmenti…</p>
       ) : list.length === 0 ? (
         <p className="muted">
-          Nessun segmento in questa uscita. Per crearne uno seleziona un tratto in <b>Analisi</b> qui sotto.
+          Nessun segmento in questa uscita. Premi <b>Crea segmento</b> per sceglierne uno sulla mappa.
         </p>
       ) : (
         <ul className="act-segments">
@@ -403,7 +410,6 @@ function Analysis({
   const [zoom, setZoom] = useState<Range | null>(null);
   const [touchSelect, setTouchSelect] = useState(false);
   const coarse = useMemo(() => matchMedia('(pointer: coarse)').matches, []);
-  const user = useUser();
   const navigate = useNavigate();
 
   const stats = useMemo(
@@ -411,18 +417,11 @@ function Analysis({
     [stream, derived, selection],
   );
 
-  async function createFromSelection(sel: Range) {
+  /** Apre l'editor del segmento partendo dal tratto selezionato. */
+  function createFromSelection(sel: Range) {
     const a = Math.min(sel.a, sel.b);
     const b = Math.max(sel.a, sel.b);
-    const suggested = stats.avgGrade > 3 ? `Salita del ${dateAt(act.startTime, act.tzOffset).split(' alle')[0]}` : 'Nuovo segmento';
-    const name = prompt('Nome del segmento', suggested)?.trim();
-    if (!name) return;
-    try {
-      const id = await createSegment(user.uid, buildSegment(name, act, stream, a, b));
-      navigate(`/segmento/${id}`);
-    } catch (e) {
-      alert((e as Error).message);
-    }
+    navigate(`/uscita/${act.id}/nuovo-segmento?a=${a}&b=${b}`);
   }
 
   return (
