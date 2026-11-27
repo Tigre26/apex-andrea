@@ -35,6 +35,7 @@ const AXIS = 46;
 export function ScrubChart({ x, xFmt, from = 0, to = x.length - 1, series, panelHeight = 96, onScrub }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  // Il cursore parte tutto a sinistra: lì si vedono le medie.
   const [cur, setCur] = useState(from);
   const dragging = useRef(false);
 
@@ -48,6 +49,7 @@ export function ScrubChart({ x, xFmt, from = 0, to = x.length - 1, series, panel
   }, []);
 
   useEffect(() => setCur(from), [from, to]);
+  const atStart = cur <= from;
 
   const W = Math.max(0, width - GUTTER - 18);
   const x0 = x[from];
@@ -134,7 +136,10 @@ export function ScrubChart({ x, xFmt, from = 0, to = x.length - 1, series, panel
       onPointerUp={() => (dragging.current = false)}
       onPointerCancel={() => (dragging.current = false)}
       onPointerLeave={(e) => {
-        if (e.pointerType === 'mouse') onScrub?.(null);
+        if (e.pointerType === 'mouse') {
+          setCur(from);
+          onScrub?.(null);
+        }
       }}
     >
       {width > 0 && (
@@ -148,7 +153,10 @@ export function ScrubChart({ x, xFmt, from = 0, to = x.length - 1, series, panel
               p.s.fill && pts.length
                 ? `${line}L${px(pts[pts.length - 1][0]).toFixed(1)},${top + panelHeight}L${px(pts[0][0]).toFixed(1)},${top + panelHeight}Z`
                 : '';
-            const v = p.s.values[cur];
+            const hasAvg = p.s.avg != null && Number.isFinite(p.s.avg);
+            const showAvg = atStart && hasAvg;
+            const v = showAvg ? p.s.avg! : p.s.values[cur];
+            const mid = top + panelHeight / 2;
             return (
               <g key={p.s.key}>
                 {k > 0 && <line x1={0} x2={width} y1={top} y2={top} className="sc-sep" />}
@@ -157,13 +165,18 @@ export function ScrubChart({ x, xFmt, from = 0, to = x.length - 1, series, panel
                 {p.s.avg != null && Number.isFinite(p.s.avg) && (
                   <line x1={GUTTER} x2={GUTTER + W} y1={y(p.s.avg)} y2={y(p.s.avg)} stroke={p.s.color} strokeDasharray="4 4" strokeOpacity={0.8} />
                 )}
-                {Number.isFinite(v) && <circle cx={cx} cy={y(v)} r={5} fill={p.s.color} stroke="#000" strokeWidth={1} />}
-                <text x={8} y={top + panelHeight / 2 - 3} className="sc-val">
+                {Number.isFinite(v) && <circle cx={cx} cy={y(v)} r={4.5} fill={p.s.color} stroke="#000" strokeWidth={1} />}
+                <text x={8} y={mid + 2} className="sc-val">
                   {Number.isFinite(v) ? p.s.fmt(v) : '–'}
                 </text>
-                <text x={8} y={top + panelHeight / 2 + 15} className="sc-unit">
-                  {p.s.unit}
+                <text x={8} y={mid + 16} className="sc-unit">
+                  {showAvg ? `${p.s.unit} media` : p.s.unit}
                 </text>
+                {series.length > 1 && (
+                <text x={8} y={mid - 14} className="sc-name" fill={p.s.color}>
+                  {p.s.label}
+                </text>
+                )}
               </g>
             );
           })}
@@ -171,7 +184,7 @@ export function ScrubChart({ x, xFmt, from = 0, to = x.length - 1, series, panel
           <line x1={GUTTER} x2={GUTTER + W} y1={total + AXIS / 2} y2={total + AXIS / 2} className="sc-axis" />
           <rect x={labelX - 42} y={total + AXIS / 2 - 11} width={84} height={22} rx={4} className="sc-xlabel-bg" />
           <text x={labelX} y={total + AXIS / 2 + 5} textAnchor="middle" className="sc-xlabel">
-            {xFmt(x[cur] - x0)}
+            {atStart && series.some((s) => s.avg != null && Number.isFinite(s.avg)) ? 'Medie' : xFmt(x[cur] - x0)}
           </text>
           <g transform={`translate(${cx},${total + AXIS / 2})`}>
             <circle r={14} className="sc-handle" />
@@ -189,4 +202,5 @@ export const CHART_COLORS = {
   spd: '#3b9cff',
   alt: '#8b93a1',
   grade: '#8b93a1',
+  cad: '#2ec4b6',
 };

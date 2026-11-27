@@ -92,6 +92,7 @@ export function SegmentPage() {
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
+  const [sort, setSort] = useState<SortKey>('time');
   const abortRef = useRef<AbortController | null>(null);
 
   async function reload() {
@@ -147,6 +148,7 @@ export function SegmentPage() {
   if (!seg) return <div className="spinner" />;
 
   const best = efforts?.[0];
+
   const picked = efforts?.find((e) => e.id === pickedId) ?? best;
   const pickedRank = picked && efforts ? efforts.indexOf(picked) + 1 : 0;
   return (
@@ -226,25 +228,74 @@ export function SegmentPage() {
         {!efforts || efforts.length === 0 ? (
           <p className="muted">{scanning ? 'Ricerca in corso…' : 'Nessun passaggio trovato.'}</p>
         ) : (
-          <ol className="leaderboard">
-            {efforts.map((e, i) => (
-              <li key={e.id} className={e.id === picked?.id ? 'on' : ''}>
-                <button className="lb-row" onClick={() => setPickedId(e.id)} title="Mostra nel grafico">
-                  <span className={'rank' + (i === 0 ? ' pr' : i < 3 ? ' top' : '')}>{i === 0 ? 'PR' : `${i + 1}°`}</span>
-                  <span className="lb-date">{shortDate(e.startTime, e.tzOffset)}</span>
-                  <span className="lb-num">{kmh(e.avgSpeed)} km/h</span>
-                  <span className="lb-num">{e.avgHr != null ? `${e.avgHr} bpm` : e.avgPower != null ? `${e.avgPower} W` : ''}</span>
-                  <b className="lb-time">{duration(e.elapsed)}</b>
-                </button>
-                <Link className="act-seg-link" to={`/uscita/${e.activityId}`} aria-label={`Apri l'uscita ${e.activityName}`}>
-                  ›
-                </Link>
-              </li>
-            ))}
-          </ol>
+          <>
+            <ol className="leaderboard">
+              <EffortRow e={efforts[0]} rank={1} on={efforts[0].id === picked?.id} sort={sort} onPick={setPickedId} />
+            </ol>
+            {efforts.length > 1 && (
+              <>
+                <div className="lb-sort">
+                  <span className="muted">Ordina per</span>
+                  <div className="seg">
+                    {SORTS.map((o) => (
+                      <button key={o.v} className={sort === o.v ? 'on' : ''} onClick={() => setSort(o.v)}>
+                        {o.l}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <ol className="leaderboard">
+                  {sortEfforts(efforts.slice(1), sort).map((e) => (
+                    <EffortRow key={e.id} e={e} rank={efforts.indexOf(e) + 1} on={e.id === picked?.id} sort={sort} onPick={setPickedId} />
+                  ))}
+                </ol>
+              </>
+            )}
+          </>
         )}
       </section>
     </div>
+  );
+}
+
+type SortKey = 'time' | 'date' | 'power';
+const SORTS: { v: SortKey; l: string }[] = [
+  { v: 'time', l: 'Tempo' },
+  { v: 'date', l: 'Data' },
+  { v: 'power', l: 'Potenza media' },
+];
+
+/** I passaggi arrivano già ordinati per tempo; qui li riordino per data (più recente prima) o per potenza media. */
+function sortEfforts(list: Effort[], sort: SortKey): Effort[] {
+  if (sort === 'date') return [...list].sort((a, b) => b.startTime - a.startTime);
+  if (sort === 'power') return [...list].sort((a, b) => (b.avgPower ?? -1) - (a.avgPower ?? -1) || a.elapsed - b.elapsed);
+  return list;
+}
+
+function EffortRow({ e, rank, on, sort, onPick }: { e: Effort; rank: number; on: boolean; sort: SortKey; onPick: (id: string) => void }) {
+  const extra =
+    sort === 'power'
+      ? e.avgPower != null
+        ? `${e.avgPower} W`
+        : '– W'
+      : e.avgHr != null
+        ? `${e.avgHr} bpm`
+        : e.avgPower != null
+          ? `${e.avgPower} W`
+          : '';
+  return (
+    <li className={on ? 'on' : ''}>
+      <button className="lb-row" onClick={() => onPick(e.id)} title="Mostra nel grafico">
+        <span className={'rank' + (rank === 1 ? ' pr' : rank <= 3 ? ' top' : '')}>{rank === 1 ? 'PR' : `${rank}°`}</span>
+        <span className="lb-date">{shortDate(e.startTime, e.tzOffset)}</span>
+        <span className="lb-num">{kmh(e.avgSpeed)} km/h</span>
+        <span className={'lb-num' + (sort === 'power' ? ' lb-hl' : '')}>{extra}</span>
+        <b className="lb-time">{duration(e.elapsed)}</b>
+      </button>
+      <Link className="act-seg-link" to={`/uscita/${e.activityId}`} aria-label={`Apri l'uscita ${e.activityName}`}>
+        ›
+      </Link>
+    </li>
   );
 }
 
@@ -296,9 +347,12 @@ function EffortAnalysis({ seg, effort, rank }: { seg: Segment; effort: Effort; r
         avg: effort.avgSpeed * 3.6,
       });
     if (s.pow) out.push({ key: 'pow', label: 'Potenza', unit: 'W', color: CHART_COLORS.pow, values: smoothTime(s.t, s.pow, 3), fmt: n0, avg: effort.avgPower, zero: true });
-    if (d.grade) out.push({ key: 'grade', label: 'Pendenza', unit: '%', color: CHART_COLORS.grade, values: d.grade, fmt: n1, fill: true });
+    if (s.cad)
+      out.push({ key: 'cad', label: 'Cadenza', unit: 'rpm', color: CHART_COLORS.cad, values: smoothTime(s.t, s.cad, 3), fmt: n0, avg: effort.avgCad, zero: true });
+    if (d.grade)
+      out.push({ key: 'grade', label: 'Pendenza', unit: '%', color: CHART_COLORS.grade, values: d.grade, fmt: n1, fill: true, avg: seg.avgGrade });
     return out;
-  }, [data, effort]);
+  }, [data, effort, seg]);
 
   return (
     <section className="act-section">
@@ -315,7 +369,7 @@ function EffortAnalysis({ seg, effort, rank }: { seg: Segment; effort: Effort; r
       ) : (
         <>
           {data.s.dist && (
-            <ScrubChart x={data.s.dist} xFmt={(v) => `${km(v)} km`} from={effort.a} to={effort.b} series={series} panelHeight={100} />
+            <ScrubChart x={data.s.dist} xFmt={(v) => `${km(v)} km`} from={effort.a} to={effort.b} series={series} panelHeight={66} />
           )}
           <div className="stat-grid">
             <Stat l="Tempo" v={duration(effort.elapsed)} />
@@ -325,6 +379,7 @@ function EffortAnalysis({ seg, effort, rank }: { seg: Segment; effort: Effort; r
             {effort.maxHr != null && <Stat l="FC max" v={`${effort.maxHr} bpm`} />}
             {effort.avgPower != null && <Stat l="Potenza media" v={`${effort.avgPower} W`} />}
             {effort.maxPower != null && <Stat l="Potenza max" v={`${effort.maxPower} W`} />}
+            {effort.avgCad != null && <Stat l="Cadenza media" v={`${effort.avgCad} rpm`} />}
             {effort.vam != null && seg.avgGrade >= 2 && <Stat l="VAM" v={`${effort.vam} m/h`} />}
           </div>
           <p className="muted section-hint">

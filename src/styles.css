@@ -262,7 +262,8 @@ pre { background: var(--bg); padding: .75rem; border-radius: 8px; overflow-x: au
 .scrub-chart svg { display: block; }
 .sc-sep { stroke: var(--line); stroke-width: 1; }
 .sc-val { fill: var(--text); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.sc-unit { fill: var(--muted); font-size: 12px; }
+.sc-unit { fill: var(--muted); font-size: 11px; }
+.sc-name { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
 .sc-cursor { stroke: rgba(255,255,255,.55); stroke-width: 1.5; }
 .sc-axis { stroke: var(--line); stroke-width: 1; }
 .sc-xlabel-bg { fill: #121419; }
@@ -351,3 +352,5 @@ pre { background: var(--bg); padding: .75rem; border-radius: 8px; overflow-x: au
   .se-long { font-size: 0; }
   .se-long::after { content: '.'; font-size: .72rem; }
 }
+.lb-sort { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin: .8rem 0 .5rem; font-size: .88rem; }
+.lb-hl { color: var(--text); font-weight: 600; }
