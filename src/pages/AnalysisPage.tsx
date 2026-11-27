@@ -102,15 +102,18 @@ function bestAt(acts: Activity[], d: number): CpBest | null {
 }
 
 /**
- * FTP dal modello della potenza critica con i migliori 8 e 16 minuti:
- * lavoro = CP × t + W'  ⇒  CP = (P16·960 − P8·480) / 480 = 2·P16 − P8.
- * Se gli sforzi non sono massimali il modello può dare valori assurdi: lo tengo tra l'85% e il 100% del 16 minuti.
+ * FTP dai migliori 8 e 16 minuti, in modo prudente: la più bassa fra
+ *  - 90% del CP8 (come nel test da 8 minuti),
+ *  - 93% del CP16 (fra il 90% degli 8 minuti e il 95% dei 20),
+ *  - potenza critica del modello a due punti: CP = (P16·960 − P8·480) / 480 = 2·P16 − P8.
+ * Il modello da solo esagera quando il miglior 8 minuti non è uno sforzo massimo (8 e 16 quasi uguali):
+ * in quel caso darebbe un'FTP pari al 16 minuti. Non scendo sotto l'85% del CP16.
  */
 function ftpFrom(p8: number, p16: number) {
-  const raw = 2 * p16 - p8;
-  const cp = Math.min(p16, Math.max(0.85 * p16, raw));
-  const wPrime = Math.max(0, (p8 - cp) * 480);
-  return { ftp: Math.round(cp), wPrime, clamped: cp !== raw };
+  const cpModel = 2 * p16 - p8;
+  const ftp = Math.max(0.85 * p16, Math.min(0.9 * p8, 0.93 * p16, cpModel));
+  const wPrime = Math.max(0, (p8 - ftp) * 480);
+  return { ftp: Math.round(ftp), wPrime };
 }
 
 export function AnalysisPage() {
@@ -301,8 +304,9 @@ export function AnalysisView({ acts }: { acts: Activity[] }) {
           </tbody>
         </table>
         <p className="muted section-hint">
-          CP8 e CP16 sono le migliori potenze medie su 8 e 16 minuti nel periodo. L'FTP è la potenza critica calcolata da
-          entrambe (2 × CP16 − CP8); W' è la riserva di energia sopra la soglia. Il simbolo ≈ indica un valore stimato da
+          CP8 e CP16 sono le migliori potenze medie su 8 e 16 minuti nel periodo. L'FTP è la stima più prudente fra 90% del
+          CP8, 93% del CP16 e la potenza critica calcolata da entrambi (2 × CP16 − CP8); W' è la riserva di energia sopra la
+          soglia. Il simbolo ≈ indica un valore stimato da
           uscite importate prima di questa funzione. Le stime sono affidabili solo se nel periodo hai fatto sforzi al massimo
           di 8 e 16 minuti. Tocca un valore per aprire l'uscita.
         </p>
