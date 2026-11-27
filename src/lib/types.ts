@@ -39,6 +39,8 @@ export interface Activity {
   bbox?: [number, number, number, number];
   /** Traccia semplificata per le anteprime: [lat, lng, lat, lng, ...] */
   preview?: number[];
+  /** Celle geografiche attraversate (vedi lib/cells.ts). */
+  cells?: number[];
   streamParts: number;
   streamBytes: number;
   samples: number;

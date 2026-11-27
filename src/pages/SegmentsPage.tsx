@@ -7,7 +7,9 @@ import {
   listEfforts,
   listSegments,
   renameSegment,
-  scanSegment,
+  startScan,
+  stopScan,
+  watchScan,
   type Effort,
   type ScanProgress,
   type Segment,
@@ -93,7 +95,6 @@ export function SegmentPage() {
   const [error, setError] = useState<string | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>('time');
-  const abortRef = useRef<AbortController | null>(null);
 
   async function reload() {
     const s = await getSegment(user.uid, id!);
@@ -106,18 +107,22 @@ export function SegmentPage() {
     return s;
   }
 
-  async function runScan(s: Segment, full = false) {
-    setScanning(true);
-    const ac = new AbortController();
-    abortRef.current = ac;
-    try {
-      await scanSegment(user.uid, s, setScan, { full, signal: ac.signal });
-      await reload();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setScanning(false);
-    }
+  /** Avvia la ricerca (continua in sottofondo anche uscendo dalla pagina) e ne segue l'avanzamento. */
+  const unwatch = useRef<(() => void) | null>(null);
+  function runScan(s: Segment, full = false) {
+    const p = startScan(user.uid, s, full);
+    unwatch.current?.();
+    let lastFound = 0;
+    unwatch.current = watchScan(s.id, (prog, running) => {
+      setScan(prog);
+      setScanning(running);
+      // mostra i passaggi man mano che li trova
+      if (prog && prog.found !== lastFound) {
+        lastFound = prog.found;
+        listEfforts(user.uid, s.id).then(setEfforts).catch(() => {});
+      }
+    });
+    p.then(() => reload()).catch((e) => setError((e as Error).message));
   }
 
   useEffect(() => {
@@ -126,14 +131,14 @@ export function SegmentPage() {
       try {
         const s = await reload();
         // controlla subito le uscite importate dopo l'ultimo controllo
-        if (alive && s) await runScan(s);
+        if (alive && s) runScan(s);
       } catch (e) {
         if (alive) setError((e as Error).message);
       }
     })();
     return () => {
       alive = false;
-      abortRef.current?.abort();
+      unwatch.current?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.uid, id]);
@@ -179,7 +184,7 @@ export function SegmentPage() {
             className="btn ghost small danger"
             onClick={async () => {
               if (!confirm(`Eliminare il segmento "${seg.name}"? Le uscite restano.`)) return;
-              abortRef.current?.abort();
+              stopScan(seg.id);
               await deleteSegment(user.uid, seg.id);
               navigate('/segmenti', { replace: true });
             }}

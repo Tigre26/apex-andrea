@@ -133,3 +133,8 @@ export async function checkAccess(uid: string): Promise<'ok' | 'denied'> {
   }
 }
 
+
+/** Salva l'indice delle celle di un'uscita importata prima che esistesse. */
+export async function saveActivityCells(uid: string, id: string, cells: number[]) {
+  await updateDoc(doc(activitiesCol(uid), id), { cells });
+}

@@ -1,3 +1,4 @@
+import { trackCells } from './cells';
 import { ACTIVITY_VERSION, type Activity, type ActivitySource } from './types';
 import type { Stream } from './stream';
 import { derive, powerCurve, rangeStats, resample1Hz } from './metrics';
@@ -66,6 +67,7 @@ export function summarize(inp: SummaryInput): Omit<Activity, 'streamParts' | 'st
     }
     a.bbox = [S, W, N, E].map((v) => +v.toFixed(5)) as Activity['bbox'];
     a.preview = previewTrack(s.lat, s.lng, 120);
+    a.cells = trackCells(s.lat, s.lng);
   }
   return a;
 }

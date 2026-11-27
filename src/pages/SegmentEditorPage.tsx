@@ -8,7 +8,7 @@ import type { Activity } from '../lib/types';
 import type { Stream } from '../lib/stream';
 import { derive, rangeStats, type Derived } from '../lib/metrics';
 import { DASH, dateAt, duration, km, kmh, n0, n1 } from '../lib/format';
-import { buildSegment, createSegment } from '../lib/segments';
+import { buildSegment, createSegment, EFFORTS_VERSION, startScan } from '../lib/segments';
 import { MAP_STYLES } from '../lib/mapStyles';
 import { useMapStyle } from '../settings';
 
@@ -129,7 +129,10 @@ export function SegmentEditor({ uid, act, stream, initA, initB }: { uid: string;
     setSaving(true);
     setSaveError(null);
     try {
-      const sid = await createSegment(uid, buildSegment(n, act, stream, a, b));
+      const data = buildSegment(n, act, stream, a, b);
+      const sid = await createSegment(uid, data);
+      // La ricerca nelle altre uscite parte subito, in sottofondo.
+      startScan(uid, { ...data, id: sid, v: EFFORTS_VERSION });
       navigate(`/segmento/${sid}`, { replace: true });
     } catch (e) {
       setSaveError((e as Error).message);

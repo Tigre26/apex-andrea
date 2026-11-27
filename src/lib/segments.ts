@@ -13,7 +13,8 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { allActivities, loadStream } from './db';
+import { allActivities, loadStream, saveActivityCells } from './db';
+import { cellsAround, trackCells } from './cells';
 import { derive, rangeStats } from './metrics';
 import type { Stream } from './stream';
 import type { Activity } from './types';
@@ -241,8 +242,18 @@ export function effortsIn(seg: Segment, act: Activity, s: Stream): Effort[] {
 const overlaps = (x: [number, number, number, number], y: [number, number, number, number], m = 0.001) =>
   x[0] - m <= y[2] && y[0] - m <= x[2] && x[1] - m <= y[3] && y[1] - m <= x[3];
 
-/** L'uscita passa nella zona del segmento? (controllo veloce sul riquadro) */
-export const mayContain = (seg: Segment, act: Activity) => !!act.bbox && act.hasGps && overlaps(seg.bbox, act.bbox);
+/**
+ * L'uscita può passare sul segmento? Controllo veloce senza scaricare la traccia:
+ * riquadro e, se l'uscita ha l'indice delle celle, passaggio vicino a partenza e arrivo.
+ */
+export function mayContain(seg: Segment, act: Activity): boolean {
+  if (!act.bbox || !act.hasGps || !overlaps(seg.bbox, act.bbox)) return false;
+  if (!act.cells) return true;
+  const has = new Set(act.cells);
+  const [sLat, sLng] = segStart(seg);
+  const [eLat, eLng] = segEnd(seg);
+  return cellsAround(sLat, sLng).some((c) => has.has(c)) && cellsAround(eLat, eLng).some((c) => has.has(c));
+}
 
 // ---------- Firestore ----------
 
@@ -331,24 +342,90 @@ export async function scanSegment(
   const todo = acts.filter((a) => (a.importedAt || 0) > since && mayContain(seg, a));
   const prog: ScanProgress = { total: todo.length, done: 0, found: 0 };
   onProgress({ ...prog });
-  for (const act of todo) {
-    if (opts.signal?.aborted) {
-      await refreshSummary(uid, seg.id);
-      return prog;
+  // Più uscite alla volta: lo scaricamento è la parte lenta.
+  let next = 0;
+  const worker = async () => {
+    while (next < todo.length && !opts.signal?.aborted) {
+      const act = todo[next++];
+      try {
+        const s = await loadStream(uid, act);
+        // Uscita importata prima dell'indice: lo aggiungo, così le prossime ricerche la scartano subito.
+        if (!act.cells && s.lat && s.lng) saveActivityCells(uid, act.id, trackCells(s.lat, s.lng)).catch(() => {});
+        const list = effortsIn(seg, act, s);
+        await saveEfforts(uid, seg.id, list);
+        prog.found += list.length;
+      } catch {
+        /* uscita illeggibile: la saltiamo */
+      }
+      prog.done++;
+      onProgress({ ...prog });
     }
-    try {
-      const s = await loadStream(uid, act);
-      const list = effortsIn(seg, act, s);
-      await saveEfforts(uid, seg.id, list);
-      prog.found += list.length;
-    } catch {
-      /* uscita illeggibile: la saltiamo */
-    }
-    prog.done++;
-    onProgress({ ...prog });
+  };
+  await Promise.all(Array.from({ length: Math.min(SCAN_PARALLEL, todo.length) }, worker));
+  if (opts.signal?.aborted) {
+    await refreshSummary(uid, seg.id);
+    return prog;
   }
   await refreshSummary(uid, seg.id, { scannedAt: watermark, v: EFFORTS_VERSION });
   return prog;
+}
+
+const SCAN_PARALLEL = 6;
+
+// ---------- Ricerca in sottofondo ----------
+// La ricerca continua anche se si esce dalla pagina del segmento; la pagina, quando c'è, ne mostra l'avanzamento.
+
+interface ScanJob {
+  progress: ScanProgress | null;
+  promise: Promise<void>;
+  ac: AbortController;
+  listeners: Set<(p: ScanProgress | null, running: boolean) => void>;
+}
+const jobs = new Map<string, ScanJob>();
+
+/** Avvia (o riprende, se è già in corso) la ricerca del segmento nelle uscite. */
+export function startScan(uid: string, seg: Segment, full = false): Promise<void> {
+  const running = jobs.get(seg.id);
+  if (running && !full) return running.promise;
+  running?.ac.abort();
+  const job: ScanJob = { progress: null, promise: Promise.resolve(), ac: new AbortController(), listeners: running?.listeners ?? new Set() };
+  const emit = (on: boolean) => job.listeners.forEach((l) => l(job.progress, on));
+  job.promise = scanSegment(
+    uid,
+    seg,
+    (p) => {
+      job.progress = p;
+      emit(true);
+    },
+    { full, signal: job.ac.signal },
+  )
+    .then(() => undefined)
+    .finally(() => {
+      if (jobs.get(seg.id) === job) jobs.delete(seg.id);
+      emit(false);
+    });
+  jobs.set(seg.id, job);
+  emit(true);
+  return job.promise;
+}
+
+/** Segue l'avanzamento della ricerca di un segmento. Restituisce la funzione per smettere. */
+export function watchScan(sid: string, cb: (p: ScanProgress | null, running: boolean) => void): () => void {
+  let job = jobs.get(sid);
+  if (job) {
+    job.listeners.add(cb);
+    cb(job.progress, true);
+  }
+  return () => {
+    job = jobs.get(sid);
+    job?.listeners.delete(cb);
+  };
+}
+
+export const isScanning = (sid: string) => jobs.has(sid);
+
+export function stopScan(sid: string) {
+  jobs.get(sid)?.ac.abort();
 }
 
 export interface ActivityEffort {

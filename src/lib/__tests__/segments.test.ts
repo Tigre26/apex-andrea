@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { buildSegment, effortsIn, findEfforts, type Segment } from '../segments';
+import { buildSegment, effortsIn, findEfforts, mayContain, type Segment } from '../segments';
+import { trackCells } from '../cells';
 import type { Stream } from '../stream';
 import type { Activity } from '../types';
 
@@ -106,4 +107,18 @@ it('non riconosce il segmento percorso al contrario', () => {
   const seg = makeSegment();
   const s = track([...ROAD].reverse());
   expect(findEfforts(seg, s)).toHaveLength(0);
+});
+
+it("scarta subito, con l'indice delle celle, le uscite che non passano dal segmento", () => {
+  const seg = makeSegment();
+  const same = track(ROAD, 6, 0.00005);
+  const other = track([
+    [45.54, 10.3],
+    [45.59, 10.29],
+  ]);
+  const withCells = (s: Stream): Activity => ({ ...act('x'), cells: trackCells(s.lat!, s.lng!) });
+  expect(mayContain(seg, withCells(same))).toBe(true);
+  expect(mayContain(seg, withCells(other))).toBe(false);
+  // senza indice si controlla solo il riquadro
+  expect(mayContain(seg, act('vecchia'))).toBe(true);
 });
