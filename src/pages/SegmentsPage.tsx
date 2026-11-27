@@ -94,7 +94,7 @@ export function SegmentPage() {
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
-  const [sort, setSort] = useState<SortKey>('time');
+  const [sort, setSort] = useState<SortKey>('date');
 
   async function reload() {
     const s = await getSegment(user.uid, id!);

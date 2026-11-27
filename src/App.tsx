@@ -14,6 +14,7 @@ const ActivityPage = lazy(() => import('./pages/ActivityPage').then((m) => ({ de
 const SegmentsPage = lazy(() => import('./pages/SegmentsPage').then((m) => ({ default: m.SegmentsPage })));
 const SegmentPage = lazy(() => import('./pages/SegmentsPage').then((m) => ({ default: m.SegmentPage })));
 const SegmentEditorPage = lazy(() => import('./pages/SegmentEditorPage').then((m) => ({ default: m.SegmentEditorPage })));
+const AnalysisPage = lazy(() => import('./pages/AnalysisPage').then((m) => ({ default: m.AnalysisPage })));
 const ImportPage = lazy(() => import('./pages/ImportPage').then((m) => ({ default: m.ImportPage })));
 
 export function App() {
@@ -52,6 +53,7 @@ export function App() {
               Uscite
             </NavLink>
             <NavLink to="/segmenti">Segmenti</NavLink>
+            <NavLink to="/analisi">Analisi</NavLink>
             <NavLink to="/importa">Importa</NavLink>
             <NavLink to="/impostazioni">Impostazioni</NavLink>
           </nav>
@@ -64,6 +66,7 @@ export function App() {
             <Route path="/uscita/:id/nuovo-segmento" element={<SegmentEditorPage />} />
             <Route path="/segmenti" element={<SegmentsPage />} />
             <Route path="/segmento/:id" element={<SegmentPage />} />
+            <Route path="/analisi" element={<AnalysisPage />} />
             <Route path="/importa" element={<ImportPage />} />
             <Route path="/impostazioni" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />

@@ -381,3 +381,27 @@ pre { background: var(--bg); padding: .75rem; border-radius: 8px; overflow-x: au
   .lb-sort .seg button { flex: 1; }
   .leaderboard .lb-row { gap: .55rem; padding-left: .5rem; }
 }
+
+/* ---------- Analisi: profilo di potenza ---------- */
+.analysis-page h1 { margin-bottom: .2rem; }
+.pw-legend { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
+.pw-chip { display: inline-flex; align-items: center; gap: .4rem; font: inherit; font-size: .88rem; padding: .35rem .7rem; border-radius: 999px; border: 1px solid var(--line); background: var(--bg2); color: var(--muted); cursor: pointer; }
+.pw-chip i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--c); background: transparent; }
+.pw-chip.on { color: var(--text); border-color: var(--c); }
+.pw-chip.on i { background: var(--c); }
+.pw-chip small { color: var(--muted); font-size: .75rem; }
+.pw-radar { max-width: 440px; margin: 0 auto; }
+.pw-radar svg { display: block; width: 100%; height: auto; overflow: visible; }
+.pw-grid { fill: none; stroke: rgba(255,255,255,.14); stroke-width: 1; }
+.pw-grid.ref { stroke: rgba(255,255,255,.32); stroke-dasharray: 3 3; }
+.pw-dur-label { fill: #fff; font-size: 12px; font-weight: 700; }
+.pw-w-label { fill: var(--text); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pw-groups { display: flex; justify-content: center; flex-wrap: wrap; gap: .4rem 1rem; font-size: .8rem; color: var(--muted); margin: .4rem 0 .8rem; }
+.pw-groups i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: .3rem; vertical-align: -1px; }
+.pw-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.pw-table th { font-size: .78rem; font-weight: 700; text-align: right; padding: .3rem .3rem .45rem; border-bottom: 1px solid var(--line); }
+.pw-table th:first-child, .pw-table td:first-child { text-align: left; }
+.pw-table td { text-align: right; padding: .38rem .3rem; border-bottom: 1px solid #222833; }
+.pw-table td a { color: var(--text); display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.pw-table td a small { color: var(--muted); font-size: .72rem; }
+.pw-table .pw-dur { color: var(--muted); font-weight: 600; }
