@@ -566,8 +566,15 @@ export interface ActivityEffort {
 /** Tutti i passaggi sui segmenti in un'uscita (calcolandoli al volo se l'uscita è più recente dell'ultimo controllo). */
 export async function effortsForActivity(uid: string, act: Activity, s: Stream): Promise<ActivityEffort[]> {
   const segs = act.hasGps ? await listSegments(uid) : [];
+  // I segmenti lontani dall'uscita non hanno passaggi: nessuna lettura dal server per quelli. Gli altri in parallelo.
+  const near = segs.filter((seg) => !act.bbox || overlaps(seg.bbox, act.bbox, 0.002));
+  const lists = await Promise.all(near.map((seg) => effortsOn(uid, seg, act, s)));
+  return lists.flat().sort((x, y) => x.effort.a - y.effort.a);
+}
+
+async function effortsOn(uid: string, seg: Segment, act: Activity, s: Stream): Promise<ActivityEffort[]> {
   const out: ActivityEffort[] = [];
-  for (const seg of segs) {
+  {
     let mine: Effort[];
     const stale = needsFullScan(seg);
     if (!stale && (seg.checked ?? []).includes(act.id)) {
@@ -581,7 +588,7 @@ export async function effortsForActivity(uid: string, act: Activity, s: Stream):
         if (mine.length) await refreshSummary(uid, seg.id);
       }
     }
-    if (!mine.length) continue;
+    if (!mine.length) return out;
     const all = stale ? mine.slice().sort((x, y) => x.elapsed - y.elapsed) : await listEfforts(uid, seg.id);
     for (const e of mine) {
       const idx = all.findIndex((x) => x.id === e.id);
@@ -589,5 +596,5 @@ export async function effortsForActivity(uid: string, act: Activity, s: Stream):
       out.push({ segment: seg, effort: e, rank, of: Math.max(all.length, rank) });
     }
   }
-  return out.sort((x, y) => x.effort.a - y.effort.a);
+  return out;
 }

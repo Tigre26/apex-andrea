@@ -1,12 +1,9 @@
 // Sincronizzazione con Garmin Connect (Personal API) attraverso il ponte Cloudflare (cartella worker/).
-import { BlobReader, Uint8ArrayWriter, ZipReader, configure } from '@zip.js/zip.js';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import cfg from '../garmin-config.json';
 import { allStartTimes, notifyActivitiesChanged, saveActivity } from './db';
 import { ParsePool } from './parseClient';
-
-configure({ useWebWorkers: false });
 
 export const garminProxyUrl: string = (cfg.proxyUrl || '').replace(/\/+$/, '');
 export const garminConfigured = !!garminProxyUrl;
@@ -268,6 +265,9 @@ async function firstFit(blob: Blob): Promise<Uint8Array | null> {
   const head = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
   // non è uno ZIP: magari è già il FIT ("..FIT" all'offset 8)
   if (!(head[0] === 0x50 && head[1] === 0x4b)) return new Uint8Array(await blob.arrayBuffer());
+  // la libreria degli ZIP si carica solo quando serve: l'avvio dell'app resta leggero
+  const { BlobReader, Uint8ArrayWriter, ZipReader, configure } = await import('@zip.js/zip.js');
+  configure({ useWebWorkers: false });
   const reader = new ZipReader(new BlobReader(blob));
   try {
     for (const e of await reader.getEntries()) {

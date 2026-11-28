@@ -22,7 +22,23 @@ import type { ParsedActivity } from './parseClient';
 
 /** Evento lanciato quando vengono importate uscite nuove: l'elenco si ricarica. */
 export const ACTIVITIES_CHANGED = 'apex:activities-changed';
-export const notifyActivitiesChanged = () => window.dispatchEvent(new Event(ACTIVITIES_CHANGED));
+export const notifyActivitiesChanged = () => {
+  actCache = null;
+  window.dispatchEvent(new Event(ACTIVITIES_CHANGED));
+};
+
+/**
+ * Elenco completo delle uscite tenuto in memoria per qualche minuto: lo usano la ricerca, l'analisi,
+ * la curva di potenza di ogni uscita e i segmenti. Senza, ogni pagina rileggerebbe dal server centinaia di documenti.
+ */
+let actCache: { uid: string; at: number; p: Promise<Activity[]> } | null = null;
+const CACHE_MS = 10 * 60_000;
+/** Aggiorna l'uscita anche nella copia in memoria (null = cancellata). */
+function patchCache(id: string, fields: Partial<Activity> | null) {
+  const c = actCache;
+  if (!c) return;
+  c.p = c.p.then((l) => (fields ? l.map((a) => (a.id === id ? { ...a, ...fields } : a)) : l.filter((a) => a.id !== id)));
+}
 
 /** Limite di un documento Firestore: 1 MiB. Teniamo margine. */
 const PART_SIZE = 900_000;
@@ -45,6 +61,7 @@ export async function saveActivity(uid: string, summary: ParsedActivity, stream:
   }
   batch.set(doc(activitiesCol(uid), act.id), act);
   await batch.commit();
+  actCache = null;
   return act;
 }
 
@@ -96,12 +113,22 @@ export async function allStartTimes(uid: string): Promise<number[]> {
 
 /** Tutte le uscite (solo i riepiloghi, senza stream). */
 export async function allActivities(uid: string): Promise<Activity[]> {
-  const snap = await getDocs(activitiesCol(uid));
-  return snap.docs.map((d) => d.data() as Activity);
+  const c = actCache;
+  if (!c || c.uid !== uid || Date.now() - c.at > CACHE_MS) {
+    const p = getDocs(activitiesCol(uid)).then((snap) => snap.docs.map((d) => d.data() as Activity));
+    const entry = { uid, at: Date.now(), p };
+    actCache = entry;
+    p.catch(() => {
+      if (actCache === entry) actCache = null;
+    });
+  }
+  // copia dell'elenco: chi lo riordina non tocca quello in memoria
+  return [...(await actCache!.p)];
 }
 
 export async function renameActivity(uid: string, id: string, name: string) {
   await updateDoc(doc(activitiesCol(uid), id), { name });
+  patchCache(id, { name });
 }
 
 export async function deleteActivity(uid: string, act: Activity) {
@@ -109,6 +136,7 @@ export async function deleteActivity(uid: string, act: Activity) {
   for (let p = 0; p < act.streamParts; p++) batch.delete(streamDoc(uid, act.id, p));
   batch.delete(doc(activitiesCol(uid), act.id));
   await batch.commit();
+  patchCache(act.id, null);
 }
 
 export async function getSettings(uid: string): Promise<Settings> {
@@ -137,9 +165,11 @@ export async function checkAccess(uid: string): Promise<'ok' | 'denied'> {
 /** Salva l'indice delle celle di un'uscita importata prima che esistesse. */
 export async function saveActivityCells(uid: string, id: string, cells: number[]) {
   await updateDoc(doc(activitiesCol(uid), id), { cells });
+  patchCache(id, { cells });
 }
 
 /** Aggiorna alcuni campi di un'uscita (ricalcoli). */
 export async function updateActivity(uid: string, id: string, fields: Partial<Activity>) {
   await updateDoc(doc(activitiesCol(uid), id), fields as Record<string, unknown>);
+  patchCache(id, fields);
 }

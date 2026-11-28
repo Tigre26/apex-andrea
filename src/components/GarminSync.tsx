@@ -2,6 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useUser } from '../auth';
 import { garminConfigured, getGarminMeta, syncGarmin, type GarminProgress } from '../lib/garmin';
+import { listSegments, startScan } from '../lib/segments';
+
+/** Dopo un'importazione cerca i segmenti nelle uscite nuove, uno alla volta, così classifiche e conteggi sono già aggiornati. */
+async function scanNewRides(uid: string) {
+  for (const seg of await listSegments(uid)) await startScan(uid, seg).catch(() => {});
+}
 
 /** Pannello "Garmin Connect" nella pagina Importa. */
 export function GarminSyncCard() {
@@ -40,7 +46,8 @@ export function GarminSyncCard() {
     const ac = new AbortController();
     abortRef.current = ac;
     try {
-      await syncGarmin(user.uid, mode, setProg, ac.signal);
+      const p = await syncGarmin(user.uid, mode, setProg, ac.signal);
+      if (p.imported > 0) scanNewRides(user.uid).catch(() => {});
     } catch (e) {
       setFatal((e as Error).message);
     } finally {
@@ -149,6 +156,7 @@ export function GarminAutoSync() {
         // non più di una volta ogni 10 minuti
         if (meta.lastSyncAt && Date.now() - meta.lastSyncAt < 10 * 60_000) return;
         const p = await syncGarmin(user.uid, 'new', () => {});
+        if (p.imported > 0) scanNewRides(user.uid).catch(() => {});
         if (p.imported > 0) setMsg(p.imported === 1 ? '1 uscita nuova da Garmin' : `${p.imported} uscite nuove da Garmin`);
       } catch {
         /* silenzioso: si può sempre sincronizzare a mano da Importa */

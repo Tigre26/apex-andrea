@@ -18,6 +18,7 @@ type AuthState =
   | { status: 'ok'; user: User };
 
 const Ctx = createContext<AuthState>({ status: 'loading' });
+const OK_KEY = 'apex:access-ok';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'loading' });
@@ -25,9 +26,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () =>
       onAuthStateChanged(auth, async (user) => {
         if (!user) return setState({ status: 'signedOut' });
-        setState({ status: 'loading' });
+        // Già entrato altre volte da qui: apro subito l'app e controllo l'accesso in sottofondo (avvio più veloce).
+        const known = localStorage.getItem(OK_KEY) === user.uid;
+        setState(known ? { status: 'ok', user } : { status: 'loading' });
         const access = await checkAccess(user.uid);
-        setState(access === 'ok' ? { status: 'ok', user } : { status: 'denied', user });
+        if (access === 'ok') localStorage.setItem(OK_KEY, user.uid);
+        else localStorage.removeItem(OK_KEY);
+        if (!known || access !== 'ok') setState(access === 'ok' ? { status: 'ok', user } : { status: 'denied', user });
       }),
     [],
   );
