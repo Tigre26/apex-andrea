@@ -444,3 +444,18 @@ body.no-scroll { overflow: hidden; }
 .miss-list a { display: flex; flex-direction: column; gap: .15rem; padding: .55rem .7rem; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; color: var(--text); }
 .miss-head { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .miss-list small { color: var(--accent2); font-size: .82rem; }
+
+/* Curva di potenza */
+.power-curve .pc-chart { width: 100%; height: auto; display: block; touch-action: pan-y; user-select: none; cursor: crosshair; margin-bottom: .3rem; }
+.pc-grid { stroke: #262c37; stroke-width: 1; }
+.pc-axis { fill: var(--muted); font-size: 10px; }
+.pc-cursor { stroke: #e8eaed; stroke-width: 1; stroke-dasharray: 3 3; }
+.pc-tip rect { fill: #161a22; stroke: #3a4250; }
+.pc-tip-h { fill: var(--text); font-size: 11px; font-weight: 700; }
+.pc-tip-r { fill: #cfd3da; font-size: 10.5px; }
+.pc-table { font-size: .86rem; }
+.pc-table th { font-size: .72rem; }
+.pc-table td { padding: .32rem .25rem; }
+.pc-table tr { cursor: pointer; }
+.pc-table tr.on td { background: #1b202a; }
+.pc-table .pc-pct { color: var(--muted); font-weight: 600; }

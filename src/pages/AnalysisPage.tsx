@@ -6,6 +6,8 @@ import { needsPowerBackfill, runPowerBackfill, watchBackfill, type BackfillProgr
 import type { Activity } from '../lib/types';
 import { useSettings } from '../settings';
 import { n0, n1, n2 } from '../lib/format';
+import { PowerCurve } from '../components/PowerCurve';
+import { bestCurve, isBike, periodSets, PERIODS, type PeriodKey } from '../lib/power';
 
 const shortDay = (sec: number) => new Date(sec * 1000).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit' });
 
@@ -41,12 +43,6 @@ const REF: Record<number, number> = {
   15: 2.6, 30: 1.95, 60: 1.6, 120: 1.35, 180: 1.25, 300: 1.15, 600: 1.07, 900: 1.04, 1200: 1.03, 1800: 1.0, 2700: 0.97, 3600: 0.95,
 };
 
-type PeriodKey = 'all' | 'weeks' | 'year';
-const PERIODS: { k: PeriodKey; l: string; color: string }[] = [
-  { k: 'all', l: 'Sempre', color: '#9b5cff' },
-  { k: 'weeks', l: '8 settimane', color: '#22d3ee' },
-  { k: 'year', l: "Quest'anno", color: '#ffd400' },
-];
 
 interface Best {
   w: number;
@@ -116,8 +112,6 @@ function ftpFrom(p8: number, p16: number) {
   return { ftp: Math.round(ftp), wPrime };
 }
 
-/** Solo uscite in bici (strada, gravel, MTB, rulli…): niente corsa e niente e-bike, che falserebbero la potenza. */
-const isBike = (a: Activity) => a.sport === 'cycling' && !(a.subSport ?? '').startsWith('e_bike');
 
 export function AnalysisPage() {
   const user = useUser();
@@ -174,10 +168,7 @@ export function AnalysisView({ acts }: { acts: Activity[] }) {
   const [shown, setShown] = useState<Record<PeriodKey, boolean>>({ all: true, weeks: true, year: true });
 
   const data = useMemo(() => {
-    const now = Date.now() / 1000;
-    const yearStart = new Date(new Date().getFullYear(), 0, 1).getTime() / 1000;
-    const pick = (from: number) => acts.filter((a) => a.startTime >= from);
-    const sets: Record<PeriodKey, Activity[]> = { all: acts, year: pick(yearStart), weeks: pick(now - 56 * 86400) };
+    const sets = periodSets(acts);
     const bests = {
       all: bestsOf(sets.all),
       year: bestsOf(sets.year),
@@ -193,7 +184,15 @@ export function AnalysisView({ acts }: { acts: Activity[] }) {
       },
       {} as Record<PeriodKey, { p8: CpBest | null; p16: CpBest | null; model: ReturnType<typeof ftpFrom> | null }>,
     );
-    return { bests, counts, cp };
+    const curves = PERIODS.map((p) => ({
+      k: p.k,
+      label: p.l,
+      color: p.color,
+      curve: bestCurve(sets[p.k]),
+      main: p.k === 'all',
+      dash: p.k === 'weeks' ? '6 4' : undefined,
+    }));
+    return { bests, counts, cp, curves };
   }, [acts]);
 
   if (acts.length === 0)
@@ -240,6 +239,14 @@ export function AnalysisView({ acts }: { acts: Activity[] }) {
           sforzi da 2-10 minuti, a sinistra il fondo. Ogni asse è confrontato con un profilo tipico rispetto alla tua FTP (
           {n0(ftp)} W{settings.ftp ? '' : ', stimata dal miglior 20 minuti'}).
         </p>
+      </section>
+
+      <section className="act-section">
+        <div className="act-section-head">
+          <h2>Curva di potenza</h2>
+        </div>
+        <PowerCurve lines={data.curves} />
+        <p className="muted section-hint">Per ogni durata, la migliore potenza media nel periodo. Tocca un valore in tabella per aprire l'uscita.</p>
       </section>
 
       <section className="act-section">

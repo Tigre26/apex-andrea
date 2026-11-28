@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useUser } from '../auth';
-import { deleteActivity, getActivity, loadStream, renameActivity } from '../lib/db';
+import { allActivities, deleteActivity, getActivity, loadStream, renameActivity } from '../lib/db';
 import type { Activity } from '../lib/types';
 import type { Stream } from '../lib/stream';
 import { derive, rangeStats, smoothTime, tss, type Derived, type RangeStats } from '../lib/metrics';
@@ -14,6 +14,8 @@ import { CHART_COLORS, ScrubChart, type ChartSeries } from '../components/ScrubC
 import { StaticMap } from '../components/StaticMap';
 import { useSettings } from '../settings';
 import { GRADE_LEGEND } from '../lib/colors';
+import { PowerCurve, type CurveLine } from '../components/PowerCurve';
+import { bestCurve, isBike, periodSets, PERIODS, rideCurve } from '../lib/power';
 
 
 export function ActivityPage() {
@@ -97,6 +99,7 @@ export function ActivityPage() {
         <>
           <ActivitySegments act={act} stream={stream} onPick={showOnMap} />
           <Sections act={act} stream={stream} derived={derived} onScrub={hover} />
+          {act.hasPower && act.powerCurve && <ActivityPowerCurve act={act} />}
           <Analysis act={act} stream={stream} derived={derived} selection={selection} setSelection={setSelection} onHover={hover} />
           <OtherStats act={act} />
         </>
@@ -239,6 +242,43 @@ function Section({ title, children, extra }: { title: string; children: ReactNod
       </div>
       {children}
     </section>
+  );
+}
+
+/** Curva di potenza dell'uscita, a confronto con i migliori di sempre, delle ultime 8 settimane e di quest'anno. */
+function ActivityPowerCurve({ act }: { act: Activity }) {
+  const user = useUser();
+  const [others, setOthers] = useState<Activity[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    // stesso tipo di attività: le uscite in bici con le bici, la corsa con la corsa
+    const same = (a: Activity) => a.hasPower && !!a.powerCurve && a.sport === act.sport && isBike(a) === isBike(act);
+    allActivities(user.uid)
+      .then((l) => alive && setOthers(l.filter(same)))
+      .catch(() => alive && setOthers([]));
+    return () => {
+      alive = false;
+    };
+  }, [user.uid, act]);
+
+  const lines = useMemo(() => {
+    const out: CurveLine[] = [{ k: 'ride', label: 'Questa uscita', color: '#fc5200', curve: rideCurve(act), main: true }];
+    if (!others) return out;
+    // l'uscita stessa conta nei migliori (se è un record, la percentuale è 100%)
+    const list = others.some((a) => a.id === act.id) ? others : [...others, act];
+    const sets = periodSets(list);
+    for (const p of PERIODS) out.push({ k: p.k, label: p.l, color: p.color, curve: bestCurve(sets[p.k]), dash: p.k === 'weeks' ? '6 4' : undefined });
+    return out;
+  }, [act, others]);
+
+  return (
+    <Section title="Curva di potenza">
+      <PowerCurve lines={lines} pct={others ? { of: 'ride', vs: 'all' } : undefined} />
+      <p className="muted section-hint">
+        Per ogni durata, la migliore potenza media di questa uscita e i tuoi migliori di sempre, delle ultime 8 settimane e di
+        quest'anno. La colonna % confronta l'uscita con il migliore di sempre.
+      </p>
+    </Section>
   );
 }
 
