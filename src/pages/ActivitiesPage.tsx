@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
@@ -13,14 +13,59 @@ const PAGE = 30;
 
 const newestFirst = (a: Activity, b: Activity) => b.startTime - a.startTime;
 
+/**
+ * L'elenco resta in memoria quando si apre un'uscita: tornando indietro si riparte da dove si era,
+ * con l'uscita aperta di nuovo nello stesso punto dello schermo.
+ */
+const feedCache: {
+  uid?: string;
+  items: Activity[];
+  cursor?: QueryDocumentSnapshot;
+  more: boolean;
+  lastId?: string;
+  lastTop?: number;
+  scrollY?: number;
+} = { items: [], more: true };
+
+// La posizione la gestisco io: il browser, ripristinandola per conto suo, la sbaglierebbe mentre l'elenco si carica.
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
+/** Da chiamare quando si apre un'uscita dall'elenco. */
+function rememberOpened(id: string, el: HTMLElement) {
+  feedCache.lastId = id;
+  feedCache.lastTop = el.getBoundingClientRect().top;
+  feedCache.scrollY = window.scrollY;
+}
+
 export function ActivitiesPage() {
   const user = useUser();
-  const [items, setItems] = useState<Activity[]>([]);
-  const [cursor, setCursor] = useState<QueryDocumentSnapshot | undefined>();
-  const [more, setMore] = useState(true);
+  const cached = feedCache.uid === user.uid && feedCache.items.length > 0;
+  const [items, setItems] = useState<Activity[]>(cached ? feedCache.items : []);
+  const [cursor, setCursor] = useState<QueryDocumentSnapshot | undefined>(cached ? feedCache.cursor : undefined);
+  const [more, setMore] = useState(cached ? feedCache.more : true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const shown = useRef(PAGE);
+  const shown = useRef(cached ? feedCache.items.length : PAGE);
+
+  useEffect(() => {
+    feedCache.uid = user.uid;
+    feedCache.items = items;
+    feedCache.cursor = cursor;
+    feedCache.more = more;
+  }, [user.uid, items, cursor, more]);
+
+  // Ritorno dall'uscita: rimetto l'elenco dov'era (prima che si veda la pagina).
+  useLayoutEffect(() => {
+    if (!cached) return;
+    const id = feedCache.lastId;
+    const el = id ? document.querySelector<HTMLElement>(`[data-act="${CSS.escape(id)}"]`) : null;
+    if (el && feedCache.lastTop != null) {
+      window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - feedCache.lastTop);
+    } else if (feedCache.scrollY != null) {
+      window.scrollTo(0, feedCache.scrollY);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const load = useCallback(
     async (after?: QueryDocumentSnapshot) => {
@@ -76,7 +121,7 @@ export function ActivitiesPage() {
       {error && <p className="error">{error}</p>}
       <ul className="feed-list">
         {items.map((a) => (
-          <li key={a.id}>
+          <li key={a.id} data-act={a.id} onClickCapture={(e) => rememberOpened(a.id, e.currentTarget)}>
             <FeedCard a={a} user={user} />
           </li>
         ))}

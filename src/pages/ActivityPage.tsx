@@ -29,6 +29,7 @@ export function ActivityPage() {
 
   useEffect(() => {
     let alive = true;
+    window.scrollTo(0, 0); // l'uscita si apre sempre dall'alto (mappa)
     setSelection(null);
     (async () => {
       try {
