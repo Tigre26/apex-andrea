@@ -424,3 +424,12 @@ pre { background: var(--bg); padding: .75rem; border-radius: 8px; overflow-x: au
 .feed-search input::-webkit-search-cancel-button { display: none; }
 .feed-search-clear { position: absolute; right: .35rem; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.4rem; line-height: 1; cursor: pointer; }
 .feed-found { margin: 0 0 .6rem; font-size: .9rem; }
+
+/* Mappa del segmento, ingrandibile */
+.seg-map { position: relative; }
+.seg-map-el { height: 42vh; min-height: 260px; cursor: zoom-in; background: #1d232c; }
+.seg-map.big { position: fixed; inset: 0; z-index: 3000; background: var(--bg); }
+.seg-map.big .seg-map-el { height: 100%; cursor: grab; }
+.seg-map-btn { position: absolute; left: 10px; bottom: 22px; z-index: 1000; background: var(--card); }
+.seg-map.big .seg-map-btn { top: max(10px, env(safe-area-inset-top)); bottom: auto; }
+body.no-scroll { overflow: hidden; }

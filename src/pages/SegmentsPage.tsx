@@ -16,6 +16,7 @@ import {
 } from '../lib/segments';
 import { duration, km, kmh, n0, n1 } from '../lib/format';
 import { StaticMap } from '../components/StaticMap';
+import { SegmentMap } from '../components/SegmentMap';
 import { CHART_COLORS, ScrubChart, type ChartSeries } from '../components/ScrubChart';
 import { getActivity, loadStream } from '../lib/db';
 import { derive, smoothTime, type Derived } from '../lib/metrics';
@@ -195,7 +196,7 @@ export function SegmentPage() {
       </div>
 
       <div className="card segment-map">
-        <StaticMap preview={seg.points} />
+        <SegmentMap points={seg.points} />
       </div>
 
       <div className="stat-grid">
