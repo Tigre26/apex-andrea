@@ -47,6 +47,8 @@ export interface Activity {
   streamBytes: number;
   samples: number;
   importedAt: number;
+  /** Ultima modifica (ms): serve a scaricare dal server solo le uscite cambiate. */
+  updatedAt?: number;
 }
 
 export interface Settings {

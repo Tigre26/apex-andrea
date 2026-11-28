@@ -25,9 +25,10 @@ auth.languageCode = 'it';
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-// Cache locale persistente: le uscite già aperte restano consultabili anche offline.
+// Cache locale persistente: le uscite già aperte restano consultabili anche offline e non si riscaricano.
 export const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+  // spazio abbondante: tracce e riepiloghi restano sul telefono e non si riscaricano
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager(), cacheSizeBytes: 300 * 1024 * 1024 }),
 });
 
 if (env.VITE_USE_EMULATORS === 'true') {

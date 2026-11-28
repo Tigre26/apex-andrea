@@ -2,14 +2,13 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useRef,
+  useMemo,
   useState,
 } from "react";
 import { Link } from "react-router-dom";
-import type { QueryDocumentSnapshot } from "firebase/firestore";
 import type { User } from "firebase/auth";
 import { useUser } from "../auth";
-import { ACTIVITIES_CHANGED, allActivities, listActivities } from "../lib/db";
+import { ACTIVITIES_CHANGED, allActivities } from "../lib/db";
 import { matches, searchText } from "../lib/search";
 import type { Activity } from "../lib/types";
 import {
@@ -34,15 +33,16 @@ const newestFirst = (a: Activity, b: Activity) => b.startTime - a.startTime;
  */
 const feedCache: {
   uid?: string;
+  /** Tutte le uscite, dalla più recente. */
   items: Activity[];
-  cursor?: QueryDocumentSnapshot;
-  more: boolean;
+  /** Quante se ne vedono nell'elenco. */
+  shown: number;
   lastId?: string;
   lastTop?: number;
   scrollY?: number;
   query: string;
   results: number;
-} = { items: [], more: true, query: "", results: RESULTS };
+} = { items: [], shown: PAGE, query: "", results: RESULTS };
 
 // La posizione la gestisco io: il browser, ripristinandola per conto suo, la sbaglierebbe mentre l'elenco si carica.
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
@@ -57,38 +57,25 @@ function rememberOpened(id: string, el: HTMLElement) {
 export function ActivitiesPage() {
   const user = useUser();
   const cached = feedCache.uid === user.uid && feedCache.items.length > 0;
+  // L'elenco viene dall'elenco completo delle uscite (in memoria; dal server arrivano solo le novità).
   const [items, setItems] = useState<Activity[]>(cached ? feedCache.items : []);
-  const [cursor, setCursor] = useState<QueryDocumentSnapshot | undefined>(
-    cached ? feedCache.cursor : undefined,
-  );
-  const [more, setMore] = useState(cached ? feedCache.more : true);
-  const [loading, setLoading] = useState(false);
+  const [shown, setShown] = useState(cached ? feedCache.shown : PAGE);
+  const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState<string | null>(null);
-  const shown = useRef(cached ? feedCache.items.length : PAGE);
+  const more = items.length > shown;
 
   // Ricerca: su tutte le uscite (caricate la prima volta che si scrive)
   const [query, setQuery] = useState(cached ? feedCache.query : "");
   const [limit, setLimit] = useState(cached ? feedCache.results : RESULTS);
-  const [index, setIndex] = useState<{ a: Activity; t: string }[] | null>(null);
   const searching = query.trim().length > 0;
   useEffect(() => {
     feedCache.query = query;
     feedCache.results = limit;
   }, [query, limit]);
-  useEffect(() => {
-    if (!searching || index) return;
-    allActivities(user.uid)
-      .then((l) =>
-        setIndex(l.sort(newestFirst).map((a) => ({ a, t: searchText(a) }))),
-      )
-      .catch((e: Error) => setError(e.message));
-  }, [searching, index, user.uid]);
-  // un'uscita nuova o rinominata: l'indice si rifà alla prossima ricerca
-  useEffect(() => {
-    const drop = () => setIndex(null);
-    window.addEventListener(ACTIVITIES_CHANGED, drop);
-    return () => window.removeEventListener(ACTIVITIES_CHANGED, drop);
-  }, []);
+  const index = useMemo(
+    () => (searching && !loading ? items.map((a) => ({ a, t: searchText(a) })) : null),
+    [searching, loading, items],
+  );
   const found =
     searching && index
       ? index.filter((x) => matches(query, x.t)).map((x) => x.a)
@@ -97,9 +84,8 @@ export function ActivitiesPage() {
   useEffect(() => {
     feedCache.uid = user.uid;
     feedCache.items = items;
-    feedCache.cursor = cursor;
-    feedCache.more = more;
-  }, [user.uid, items, cursor, more]);
+    feedCache.shown = shown;
+  }, [user.uid, items, shown]);
 
   // Ritorno dall'uscita: rimetto l'elenco dov'era (prima che si veda la pagina).
   useLayoutEffect(() => {
@@ -120,21 +106,9 @@ export function ActivitiesPage() {
   }, []);
 
   const load = useCallback(
-    async (after?: QueryDocumentSnapshot) => {
-      setLoading(true);
+    async (fresh = false) => {
       try {
-        // ricaricando dall'inizio teniamo almeno quante uscite erano già visibili
-        const size = after ? PAGE : Math.max(PAGE, shown.current);
-        const r = await listActivities(user.uid, size, after);
-        setItems((old) => {
-          const all = after ? [...old, ...r.items] : r.items;
-          const byId = new Map(all.map((a) => [a.id, a]));
-          const list = [...byId.values()].sort(newestFirst);
-          shown.current = list.length;
-          return list;
-        });
-        setCursor(r.last);
-        setMore(r.items.length === size);
+        setItems((await allActivities(user.uid, fresh)).sort(newestFirst));
         setError(null);
       } catch (e) {
         setError((e as Error).message);
@@ -148,7 +122,8 @@ export function ActivitiesPage() {
   useEffect(() => {
     load();
     const reload = () => load();
-    const onVisible = () => document.visibilityState === "visible" && load();
+    // tornando sull'app controllo le novità (poche letture: solo uscite nuove o cambiate)
+    const onVisible = () => document.visibilityState === "visible" && load(true);
     window.addEventListener(ACTIVITIES_CHANGED, reload);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -247,7 +222,7 @@ export function ActivitiesPage() {
       ) : (
         <>
           <ul className="feed-list">
-            {items.map((a) => (
+            {items.slice(0, shown).map((a) => (
               <li
                 key={a.id}
                 data-act={a.id}
@@ -258,8 +233,8 @@ export function ActivitiesPage() {
             ))}
           </ul>
           {loading && <div className="spinner" />}
-          {more && !loading && items.length > 0 && (
-            <button className="btn wide" onClick={() => load(cursor)}>
+          {more && !loading && (
+            <button className="btn wide" onClick={() => setShown(shown + PAGE)}>
               Carica altre
             </button>
           )}

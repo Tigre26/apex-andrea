@@ -5,7 +5,9 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getCountFromServer,
   getDocs,
+  increment,
   orderBy,
   query,
   setDoc,
@@ -383,13 +385,38 @@ export async function renameSegment(uid: string, id: string, name: string) {
 
 const withId = (d: { id: string; data: () => unknown }): Effort => ({ ...(d.data() as Effort), id: d.id });
 
-/** Passaggi dal più veloce. */
-export async function listEfforts(uid: string, sid: string): Promise<Effort[]> {
+/**
+ * Classifiche dei segmenti tenute in memoria (dal più veloce): si scaricano dal server una volta sola,
+ * poi ogni passaggio salvato le aggiorna qui. Così la ricerca, la pagina del segmento e le uscite non le rileggono.
+ */
+const effortCache = new Map<string, Effort[]>();
+const byTime = (x: Effort, y: Effort) => x.elapsed - y.elapsed;
+
+/** La classifica in memoria, se c'è e (quando si sa) ha il numero giusto di passaggi. */
+function cachedEfforts(sid: string, expect?: number | null): Effort[] | null {
+  const c = effortCache.get(sid);
+  return c && (expect == null || expect === c.length) ? c : null;
+}
+
+/** Passaggi dal più veloce. `expect`: quanti dovrebbero essere (dal segmento); se la memoria non torna, si riscarica. */
+export async function listEfforts(uid: string, sid: string, expect?: number | null): Promise<Effort[]> {
+  const c = cachedEfforts(sid, expect);
+  if (c) return [...c];
   const snap = await getDocs(query(effortsCol(uid, sid), orderBy('elapsed', 'asc')));
-  return snap.docs.map(withId);
+  const list = snap.docs.map(withId);
+  effortCache.set(sid, list);
+  return [...list];
+}
+
+function addToCache(sid: string, list: Effort[]) {
+  const c = effortCache.get(sid);
+  if (!c) return;
+  const ids = new Set(list.map((e) => e.id));
+  effortCache.set(sid, c.filter((e) => !ids.has(e.id)).concat(list).sort(byTime));
 }
 
 async function deleteEfforts(uid: string, sid: string) {
+  effortCache.set(sid, []);
   const snap = await getDocs(effortsCol(uid, sid));
   for (let i = 0; i < snap.docs.length; i += 400) {
     const batch = writeBatch(db);
@@ -400,6 +427,7 @@ async function deleteEfforts(uid: string, sid: string) {
 
 export async function deleteSegment(uid: string, sid: string) {
   await deleteEfforts(uid, sid);
+  effortCache.delete(sid);
   await deleteDoc(segmentDoc(uid, sid));
 }
 
@@ -408,8 +436,10 @@ async function saveEfforts(uid: string, sid: string, list: Effort[]) {
   const batch = writeBatch(db);
   for (const e of list) batch.set(doc(effortsCol(uid, sid), e.id), e);
   await batch.commit();
+  addToCache(sid, list);
 }
 
+/** Aggiorna numero di passaggi e miglior tempo del segmento (dalla classifica in memoria). */
 async function refreshSummary(uid: string, sid: string, extra: Partial<Segment> = {}) {
   const efforts = await listEfforts(uid, sid);
   await updateDoc(segmentDoc(uid, sid), {
@@ -445,6 +475,8 @@ export async function scanSegment(
   }
   // Controllo ogni uscita della zona non ancora controllata, qualunque sia l'ordine in cui è stata importata.
   const checked = new Set(full ? [] : seg.checked ?? []);
+  // la classifica attuale in memoria (una lettura sola), poi la aggiorno man mano
+  if (!full) await listEfforts(uid, seg.id, seg.effortCount);
   const acts = await allActivities(uid);
   // Tutte le uscite con il GPS, nessuna esclusa in anticipo: più lento la prima volta, ma non salta niente.
   const todo = acts.filter((a) => !checked.has(a.id) && a.hasGps);
@@ -577,23 +609,43 @@ async function effortsOn(uid: string, seg: Segment, act: Activity, s: Stream): P
   {
     let mine: Effort[];
     const stale = needsFullScan(seg);
+    let count = seg.effortCount ?? 0;
     if (!stale && (seg.checked ?? []).includes(act.id)) {
-      const snap = await getDocs(query(effortsCol(uid, seg.id), where('activityId', '==', act.id)));
-      mine = snap.docs.map(withId);
+      const c = cachedEfforts(seg.id, seg.effortCount);
+      if (c) mine = c.filter((e) => e.activityId === act.id);
+      else {
+        const snap = await getDocs(query(effortsCol(uid, seg.id), where('activityId', '==', act.id)));
+        mine = snap.docs.map(withId);
+      }
     } else {
       mine = effortsIn(seg, act, s);
       if (!stale) {
         if (mine.length) await saveEfforts(uid, seg.id, mine);
         await updateDoc(segmentDoc(uid, seg.id), { checked: arrayUnion(act.id) }).catch(() => {});
-        if (mine.length) await refreshSummary(uid, seg.id);
+        if (mine.length) {
+          if (cachedEfforts(seg.id)) await refreshSummary(uid, seg.id);
+          else {
+            // senza classifica in memoria aggiorno il riepilogo senza rileggerla
+            const best = Math.min(...mine.map((e) => e.elapsed), seg.bestTime ?? Infinity);
+            await updateDoc(segmentDoc(uid, seg.id), { effortCount: increment(mine.length), bestTime: best });
+          }
+          count += mine.length;
+        }
       }
     }
     if (!mine.length) return out;
-    const all = stale ? mine.slice().sort((x, y) => x.elapsed - y.elapsed) : await listEfforts(uid, seg.id);
+    const all = stale ? mine.slice().sort(byTime) : cachedEfforts(seg.id);
     for (const e of mine) {
-      const idx = all.findIndex((x) => x.id === e.id);
-      const rank = idx >= 0 ? idx + 1 : all.filter((x) => x.elapsed < e.elapsed).length + 1;
-      out.push({ segment: seg, effort: e, rank, of: Math.max(all.length, rank) });
+      let rank: number;
+      if (all) {
+        const idx = all.findIndex((x) => x.id === e.id);
+        rank = idx >= 0 ? idx + 1 : all.filter((x) => x.elapsed < e.elapsed).length + 1;
+      } else {
+        // posizione in classifica con un conteggio sul server (costa una lettura, non tutta la classifica)
+        const n = await getCountFromServer(query(effortsCol(uid, seg.id), where('elapsed', '<', e.elapsed)));
+        rank = n.data().count + 1;
+      }
+      out.push({ segment: seg, effort: e, rank, of: Math.max(all ? all.length : count, rank) });
     }
   }
   return out;

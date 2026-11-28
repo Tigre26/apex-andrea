@@ -104,7 +104,7 @@ export function SegmentPage() {
       return null;
     }
     setSeg(s);
-    setEfforts(await listEfforts(user.uid, s.id));
+    setEfforts(await listEfforts(user.uid, s.id, s.effortCount));
     return s;
   }
 
