@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import BackButton from '../components/BackButton';
 import { useUser } from '../auth';
 import { allActivities, deleteActivity, getActivity, loadStream, renameActivity } from '../lib/db';
 import type { Activity } from '../lib/types';
@@ -71,6 +72,7 @@ export function ActivityPage() {
   return (
     <div className="activity-page">
       <div ref={mapBoxRef} className="act-top-map">
+        <BackButton className={stream || act.preview ? 'on-map' : ''} />
         {stream ? (
           <ActivityMap ref={mapRef} stream={stream} selection={selection} />
         ) : act.preview ? (

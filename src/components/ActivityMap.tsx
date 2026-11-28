@@ -45,7 +45,9 @@ export const ActivityMap = forwardRef<MapHandle, Props>(function ActivityMap({ s
 
     const layers = BASE_LAYERS();
     const initial = layers.byId[style] ?? layers.out[MAP_STYLES[0].label];
-    const map = L.map(elRef.current!, { zoomControl: true, attributionControl: true, layers: [initial] });
+    const map = L.map(elRef.current!, { zoomControl: false, attributionControl: true, layers: [initial] });
+    // in alto a sinistra c'è il tasto Indietro
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
     L.control.layers(layers.out, undefined, { position: 'topright' }).addTo(map);
     L.polyline(pts, { color: '#0b0d12', weight: 6, opacity: 0.55 }).addTo(map);
     const line = L.polyline(pts, { color: PALETTE.track, weight: 3.5, opacity: 0.95 }).addTo(map);

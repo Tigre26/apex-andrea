@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import BackButton from '../components/BackButton';
 import { useUser } from '../auth';
 import {
   deleteSegment,
@@ -193,6 +194,7 @@ export function SegmentPage() {
   const pickedRank = picked && efforts ? efforts.indexOf(picked) + 1 : 0;
   return (
     <div className="feed segment-page">
+      <BackButton fallback="/segmenti" />
       <div className="activity-header">
         <div className="activity-header-main">
           <h1>{seg.name}</h1>

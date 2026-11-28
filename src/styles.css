@@ -551,3 +551,10 @@ body.no-scroll { overflow: hidden; }
   .feed { max-width: 1400px; }
   .feed-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* ---------- Tasto Indietro ---------- */
+.back-btn { display: inline-flex; align-items: center; gap: .2rem; margin: 0 0 .6rem -.3rem; padding: .35rem .75rem .35rem .4rem; font: inherit; font-size: .9rem; font-weight: 600; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+.back-btn:hover { background: var(--bg2); }
+.back-btn svg { flex: none; }
+.act-top-map > .back-btn { margin: .75rem 0 .5rem .75rem; }
+.act-top-map > .back-btn.on-map { position: absolute; top: .7rem; left: .7rem; margin: 0; z-index: 600; background: color-mix(in srgb, var(--card) 88%, transparent); box-shadow: 0 3px 12px rgba(0,0,0,.35); }
