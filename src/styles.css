@@ -414,3 +414,13 @@ pre { background: var(--bg); padding: .75rem; border-radius: 8px; overflow-x: au
 .ftp-table .ftp-main td { font-size: 1.15rem; padding: .55rem .3rem; }
 .ftp-table .ftp-main td:first-child { color: var(--text); font-size: 1rem; }
 .backfill { margin-bottom: 1rem; } .backfill p { margin: 0 0 .5rem; } .backfill p.muted { margin: .5rem 0 0; font-size: .85rem; }
+
+/* Ricerca nella home */
+.feed-search { position: relative; display: flex; align-items: center; margin-bottom: .9rem; }
+.feed-search svg { position: absolute; left: .75rem; width: 18px; height: 18px; color: var(--muted); pointer-events: none; }
+.feed-search input { width: 100%; font: inherit; font-size: 1rem; padding: .65rem 2.4rem .65rem 2.4rem; border-radius: 12px; border: 1px solid var(--line); background: var(--bg2); color: var(--text); }
+.feed-search input:focus { outline: none; border-color: var(--accent); }
+.feed-search input::placeholder { color: var(--muted); font-size: .9rem; }
+.feed-search input::-webkit-search-cancel-button { display: none; }
+.feed-search-clear { position: absolute; right: .35rem; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.feed-found { margin: 0 0 .6rem; font-size: .9rem; }
