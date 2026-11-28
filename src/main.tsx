@@ -4,6 +4,10 @@ import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { AuthProvider } from './auth';
 import './styles.css';
+import { applySavedTheme } from './lib/theme';
+
+// il tema prima del primo disegno: niente lampo di colori sbagliati
+applySavedTheme();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

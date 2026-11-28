@@ -5,6 +5,7 @@ import type { Stream } from '../lib/stream';
 import type { Range } from './ActivityChart';
 import { MAP_STYLES, type MapStyle } from '../lib/mapStyles';
 import { useMapStyle } from '../settings';
+import { PALETTE } from '../lib/theme';
 
 export interface MapHandle {
   setHover(idx: number | null): void;
@@ -47,10 +48,10 @@ export const ActivityMap = forwardRef<MapHandle, Props>(function ActivityMap({ s
     const map = L.map(elRef.current!, { zoomControl: true, attributionControl: true, layers: [initial] });
     L.control.layers(layers.out, undefined, { position: 'topright' }).addTo(map);
     L.polyline(pts, { color: '#0b0d12', weight: 6, opacity: 0.55 }).addTo(map);
-    const line = L.polyline(pts, { color: '#ff6a2b', weight: 3.5, opacity: 0.95 }).addTo(map);
+    const line = L.polyline(pts, { color: PALETTE.track, weight: 3.5, opacity: 0.95 }).addTo(map);
     L.circleMarker(pts[0], { radius: 6, color: '#fff', weight: 2, fillColor: '#2ecc71', fillOpacity: 1 }).addTo(map);
     L.circleMarker(pts[pts.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: '#e74c3c', fillOpacity: 1 }).addTo(map);
-    selRef.current = L.polyline([], { color: '#ffd400', weight: 6, opacity: 1 }).addTo(map);
+    selRef.current = L.polyline([], { color: PALETTE.accent2, weight: 6, opacity: 1 }).addTo(map);
     markerRef.current = L.circleMarker(pts[0], {
       radius: 7,
       color: '#fff',

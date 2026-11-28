@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { getSettings, saveSettings } from './lib/db';
 import type { Settings } from './lib/types';
 import { useUser } from './auth';
+import { applyTheme } from './lib/theme';
 import { DEFAULT_MAP_STYLE, localMapStyle, rememberMapStyle, type MapStyle } from './lib/mapStyles';
 
 const Ctx = createContext<{ settings: Settings; save: (s: Settings) => Promise<void> }>({
@@ -17,12 +18,17 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       .then((s) => {
         setSettings((old) => ({ ...old, ...s }));
         rememberMapStyle(s.mapStyle);
+        applyTheme(s.theme, s.colors);
       })
       .catch(() => {});
   }, [user.uid]);
   const save = useCallback(
     async (s: Settings) => {
-      setSettings((old) => ({ ...old, ...s }));
+      setSettings((old) => {
+        const next = { ...old, ...s };
+        if ('theme' in s || 'colors' in s) applyTheme(next.theme, next.colors);
+        return next;
+      });
       rememberMapStyle(s.mapStyle);
       await saveSettings(user.uid, s);
     },

@@ -1,3 +1,4 @@
+import { PALETTE } from '../lib/theme';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 export interface ChartSeries {
@@ -196,11 +197,12 @@ export function ScrubChart({ x, xFmt, from = 0, to = x.length - 1, series, panel
   );
 }
 
+/** Colori delle serie: dal tema (personalizzabili nelle impostazioni). */
 export const CHART_COLORS = {
-  pow: '#b16cff',
-  hr: '#ff5a5f',
-  spd: '#3b9cff',
-  alt: '#8b93a1',
-  grade: '#8b93a1',
-  cad: '#2ec4b6',
+  get pow() { return PALETTE.pow; },
+  get hr() { return PALETTE.hr; },
+  get spd() { return PALETTE.spd; },
+  get alt() { return PALETTE.alt; },
+  get grade() { return PALETTE.alt; },
+  get cad() { return PALETTE.cad; },
 };

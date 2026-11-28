@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { logout, useUser } from '../auth';
 import { useMapStyle, useSettings } from '../settings';
 import { MAP_STYLES } from '../lib/mapStyles';
+import { applyTheme, COLOR_DEFS, DEFAULT_COLORS, resolveTheme, type CustomColors, type ThemeMode, type ThemeName } from '../lib/theme';
+import type { Settings } from '../lib/types';
 
 export function SettingsPage() {
   const user = useUser();
@@ -54,6 +56,7 @@ export function SettingsPage() {
         </label>
         <button className="btn primary">{saved ? 'Salvato' : 'Salva'}</button>
       </form>
+      <ThemeCard settings={settings} save={save} />
       <div className="card form">
         <h3>Mappa predefinita</h3>
         <p className="muted">Si usa nella mappa delle uscite e nelle anteprime della home e dei segmenti.</p>
@@ -80,6 +83,104 @@ export function SettingsPage() {
           Esci
         </button>
       </div>
+    </div>
+  );
+}
+
+const MODES: { v: ThemeMode; l: string }[] = [
+  { v: 'dark', l: 'Scuro' },
+  { v: 'light', l: 'Chiaro' },
+  { v: 'auto', l: 'Automatico' },
+];
+
+function Swatch({ t }: { t: ThemeName | 'auto' }) {
+  const c = (n: ThemeName) => DEFAULT_COLORS[n];
+  const one = (n: ThemeName) => (
+    <>
+      <i style={{ background: c(n).card, width: '70%' }} />
+      <i style={{ background: c(n).accent, width: '40%' }} />
+      <i style={{ background: c(n).text, width: '55%', opacity: 0.6 }} />
+    </>
+  );
+  if (t === 'auto')
+    return (
+      <span className="theme-swatch" style={{ background: `linear-gradient(135deg, ${c('light').bg} 50%, ${c('dark').bg} 50%)` }}>
+        <i style={{ background: c('light').accent, width: '40%' }} />
+        <i style={{ background: c('dark').accent, width: '40%', marginLeft: 'auto' }} />
+      </span>
+    );
+  return (
+    <span className="theme-swatch" style={{ background: c(t).bg }}>
+      {one(t)}
+    </span>
+  );
+}
+
+/** Tema chiaro/scuro e colori di interfaccia, grafici e mappe. */
+export function ThemeCard({ settings, save }: { settings: Settings; save: (s: Settings) => Promise<void> }) {
+  const mode = settings.theme ?? 'dark';
+  const name = resolveTheme(mode);
+  // modifiche ai colori: si vedono subito, si salvano quando smetti di trascinare
+  const [draft, setDraft] = useState<CustomColors | null>(null);
+  const colors = draft ?? settings.colors ?? {};
+  const custom = colors[name] ?? {};
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  function setColors(next: CustomColors) {
+    setDraft(next);
+    applyTheme(mode, next);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      save({ colors: next }).then(() => setDraft(null));
+    }, 700);
+  }
+  function setColor(k: string, v: string | null) {
+    const mine = { ...custom };
+    if (v && v.toLowerCase() !== DEFAULT_COLORS[name][k]) mine[k] = v;
+    else delete mine[k];
+    setColors({ ...colors, [name]: mine });
+  }
+  const groups = [...new Set(COLOR_DEFS.map((d) => d.group))];
+  const changed = Object.keys(custom).length;
+
+  return (
+    <div className="card theme-card">
+      <h3>Aspetto</h3>
+      <div className="theme-choice" role="group" aria-label="Tema">
+        {MODES.map((m) => (
+          <button key={m.v} type="button" className={'theme-option' + (mode === m.v ? ' on' : '')} aria-pressed={mode === m.v} onClick={() => save({ theme: m.v })}>
+            <Swatch t={m.v} />
+            {m.l}
+          </button>
+        ))}
+      </div>
+      <p className="muted section-hint" style={{ marginTop: '.6rem' }}>
+        {mode === 'auto' ? `Segue il telefono o il computer (ora: ${name === 'light' ? 'chiaro' : 'scuro'}). ` : ''}I colori qui sotto valgono per il
+        tema {name === 'light' ? 'chiaro' : 'scuro'}: ogni tema ha i suoi.
+      </p>
+      {groups.map((g) => (
+        <div key={g} className="color-group">
+          <h4>{g}</h4>
+          {COLOR_DEFS.filter((d) => d.group === g).map((d) => {
+            const val = custom[d.k] ?? DEFAULT_COLORS[name][d.k];
+            return (
+              <label key={d.k} className="color-row">
+                <span>{d.l}</span>
+                <button type="button" className="color-reset" disabled={!custom[d.k]} onClick={(e) => { e.preventDefault(); setColor(d.k, null); }}>
+                  Predefinito
+                </button>
+                <input type="color" value={val} onChange={(e) => setColor(d.k, e.target.value)} aria-label={d.l} />
+              </label>
+            );
+          })}
+        </div>
+      ))}
+      {changed > 0 && (
+        <button type="button" className="btn wide" onClick={() => setColors({ ...colors, [name]: {} })}>
+          Ripristina tutti i colori del tema {name === 'light' ? 'chiaro' : 'scuro'}
+        </button>
+      )}
     </div>
   );
 }

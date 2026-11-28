@@ -229,6 +229,9 @@ export function SegmentPage() {
         </div>
       </div>
 
+      {/* sul computer: mappa, dati e grafici a sinistra, passaggi a destra */}
+      <div className="seg-cols">
+      <div className="seg-col-a">
       <div className="card segment-map">
         <SegmentMap points={seg.points} />
       </div>
@@ -255,7 +258,9 @@ export function SegmentPage() {
       )}
 
       {picked && <EffortAnalysis seg={seg} effort={picked} rank={pickedRank} />}
+      </div>
 
+      <div className="seg-col-b">
       <section className="act-section">
         <div className="act-section-head">
           <h2>
@@ -326,6 +331,8 @@ export function SegmentPage() {
           </details>
         </section>
       )}
+      </div>
+      </div>
     </div>
   );
 }

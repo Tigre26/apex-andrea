@@ -186,7 +186,8 @@ export async function getSettings(uid: string): Promise<Settings> {
 }
 
 export async function saveSettings(uid: string, settings: Settings) {
-  await setDoc(settingsDoc(uid), settings, { merge: true });
+  // solo i campi passati, sostituiti per intero (così si possono anche togliere i colori personalizzati)
+  await setDoc(settingsDoc(uid), settings, { mergeFields: Object.keys(settings) });
 }
 
 /** Verifica che l'utente sia il proprietario (le regole negano tutto agli altri). */

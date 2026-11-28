@@ -1,14 +1,16 @@
 import type { Activity } from './types';
 import { POWER_CURVE_DURATIONS } from './metrics';
+import { PALETTE } from './theme';
 
 /** Solo uscite in bici (strada, gravel, MTB, rulli…): niente corsa e niente e-bike, che falserebbero la potenza. */
 export const isBike = (a: Activity) => a.sport === 'cycling' && !(a.subSport ?? '').startsWith('e_bike');
 
 export type PeriodKey = 'all' | 'weeks' | 'year';
-export const PERIODS: { k: PeriodKey; l: string; color: string }[] = [
-  { k: 'all', l: 'Sempre', color: '#9b5cff' },
-  { k: 'weeks', l: '8 settimane', color: '#22d3ee' },
-  { k: 'year', l: "Quest'anno", color: '#ffd400' },
+/** Periodi di confronto; i colori vengono dal tema (personalizzabili). */
+export const PERIODS: { k: PeriodKey; l: string; readonly color: string }[] = [
+  { k: 'all', l: 'Sempre', get color() { return PALETTE.all; } },
+  { k: 'weeks', l: '8 settimane', get color() { return PALETTE.weeks; } },
+  { k: 'year', l: "Quest'anno", get color() { return PALETTE.year; } },
 ];
 
 /** Le uscite di ciascun periodo (rispetto a oggi). */

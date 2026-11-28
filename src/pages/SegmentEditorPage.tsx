@@ -11,6 +11,7 @@ import { DASH, dateAt, duration, km, kmh, n0, n1 } from '../lib/format';
 import { buildSegment, createSegment, EFFORTS_VERSION, startScan } from '../lib/segments';
 import { MAP_STYLES } from '../lib/mapStyles';
 import { useMapStyle } from '../settings';
+import { PALETTE } from '../lib/theme';
 
 type Handle = 'a' | 'b';
 const STEP = 20; // metri per ogni tocco dei tasti
@@ -336,8 +337,8 @@ function EditorMap({
     const map = L.map(elRef.current!, { layers: [initial ?? layers[MAP_STYLES[0].label]] });
     L.control.layers(layers, undefined, { position: 'topright' }).addTo(map);
     L.polyline(pts, { color: '#0b0d12', weight: 6, opacity: 0.5 }).addTo(map);
-    const line = L.polyline(pts, { color: '#ff6a2b', weight: 3.5, opacity: 0.85 }).addTo(map);
-    const sel = L.polyline([], { color: '#ffd400', weight: 7, opacity: 1 }).addTo(map);
+    const line = L.polyline(pts, { color: PALETTE.track, weight: 3.5, opacity: 0.85 }).addTo(map);
+    const sel = L.polyline([], { color: PALETTE.accent2, weight: 7, opacity: 1 }).addTo(map);
     const start = L.circleMarker(pts[0], { radius: 8, color: '#fff', weight: 2.5, fillColor: '#2ecc71', fillOpacity: 1 }).addTo(map);
     const end = L.circleMarker(pts[0], { radius: 8, color: '#fff', weight: 2.5, fillColor: '#e74c3c', fillOpacity: 1 }).addTo(map);
     map.fitBounds(line.getBounds(), { padding: [16, 16] });
@@ -537,14 +538,14 @@ function ElevationEditor({
         onPointerCancel={up}
       >
         <svg width={w} height={CH} viewBox={`0 0 ${w} ${CH}`}>
-          <path d={area} fill="#8b93a1" fillOpacity=".22" />
-          <path d={path} fill="none" stroke="#8b93a1" strokeWidth="1.5" />
+          <path d={area} fill={PALETTE.alt} fillOpacity=".22" />
+          <path d={path} fill="none" stroke={PALETTE.alt} strokeWidth="1.5" />
           <clipPath id="se-sel">
             <rect x={xa} y={0} width={Math.max(0, xb - xa)} height={CH} />
           </clipPath>
           <g clipPath="url(#se-sel)">
-            <path d={area} fill="#ff6a2b" fillOpacity=".45" />
-            <path d={path} fill="none" stroke="#ff6a2b" strokeWidth="2.5" />
+            <path d={area} fill={PALETTE.accent} fillOpacity=".45" />
+            <path d={path} fill="none" stroke={PALETTE.accent} strokeWidth="2.5" />
           </g>
           {ticks.list.map((d) => (
             <text key={d} x={X(d)} y={CH - 8} className="se-tick" textAnchor="middle">

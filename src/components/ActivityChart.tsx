@@ -5,6 +5,11 @@ import type { Stream } from '../lib/stream';
 import { smoothTime, type Derived } from '../lib/metrics';
 import { duration, km, n0, n1 } from '../lib/format';
 import { gradeColor } from '../lib/colors';
+import { currentTheme, PALETTE } from '../lib/theme';
+
+const light = () => currentTheme() === 'light';
+const muted = () => (light() ? '#5f6773' : '#8b93a1');
+const gridColor = (k = 1) => (light() ? `rgba(0,0,0,${0.07 * k})` : `rgba(255,255,255,${0.06 * k})`);
 
 export type XMode = 'dist' | 'time';
 export interface Range {
@@ -24,20 +29,20 @@ interface PanelDef {
 }
 
 const PANELS: PanelDef[] = [
-  { key: 'pow', label: 'Potenza', unit: 'W', color: '#b16cff', height: 96, smoothable: true, get: (s) => s.pow, fmt: n0 },
-  { key: 'hr', label: 'Cardio', unit: 'bpm', color: '#ff5a5f', height: 80, smoothable: true, get: (s) => s.hr, fmt: n0 },
-  { key: 'cad', label: 'Cadenza', unit: 'rpm', color: '#2ec4d6', height: 72, smoothable: true, get: (s) => s.cad, fmt: n0 },
+  { key: 'pow', label: 'Potenza', unit: 'W', get color() { return PALETTE.pow; }, height: 96, smoothable: true, get: (s) => s.pow, fmt: n0 },
+  { key: 'hr', label: 'Cardio', unit: 'bpm', get color() { return PALETTE.hr; }, height: 80, smoothable: true, get: (s) => s.hr, fmt: n0 },
+  { key: 'cad', label: 'Cadenza', unit: 'rpm', get color() { return PALETTE.cad; }, height: 72, smoothable: true, get: (s) => s.cad, fmt: n0 },
   {
     key: 'spd',
     label: 'Velocità',
     unit: 'km/h',
-    color: '#4c8dff',
+    get color() { return PALETTE.spd; },
     height: 80,
     smoothable: true,
     get: (s) => (s.spd ? s.spd.map((v) => v * 3.6) : undefined),
     fmt: n1,
   },
-  { key: 'alt', label: 'Altitudine', unit: 'm', color: '#9aa4b2', height: 110, smoothable: false, get: (_s, d) => d.altS, fmt: n0 },
+  { key: 'alt', label: 'Altitudine', unit: 'm', get color() { return PALETTE.alt; }, height: 110, smoothable: false, get: (_s, d) => d.altS, fmt: n0 },
 ];
 
 const Y_AXIS = 46;
@@ -130,9 +135,9 @@ export function ActivityChart(props: Props) {
         scales: { x: { time: false } },
         axes: [
           {
-            stroke: '#8b93a1',
-            grid: { stroke: 'rgba(255,255,255,0.06)', width: 1 },
-            ticks: { show: last, stroke: 'rgba(255,255,255,0.15)' },
+            stroke: muted(),
+            grid: { stroke: gridColor(), width: 1 },
+            ticks: { show: last, stroke: gridColor(2.5) },
             size: last ? 28 : 0,
             values: last
               ? (_u, splits) => splits.map((v) => (xIsDist ? n1(v) : axisTime(v, x[x.length - 1] >= 3600)))
@@ -140,9 +145,9 @@ export function ActivityChart(props: Props) {
             space: xIsDist ? 50 : 60,
           },
           {
-            stroke: '#8b93a1',
+            stroke: muted(),
             size: Y_AXIS,
-            grid: { stroke: 'rgba(255,255,255,0.06)', width: 1 },
+            grid: { stroke: gridColor(), width: 1 },
             ticks: { show: false },
             space: 28,
             // niente etichetta sul minimo: verrebbe tagliata a metà
@@ -152,7 +157,7 @@ export function ActivityChart(props: Props) {
         series: [
           {},
           {
-            stroke: isAlt ? 'rgba(230,235,245,0.7)' : def.color,
+            stroke: def.color,
             width: isAlt ? 1 : 1.2,
             fill,
             fillTo: (u) => u.scales.y.min ?? 0,

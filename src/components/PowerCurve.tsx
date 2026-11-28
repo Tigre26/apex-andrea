@@ -89,7 +89,7 @@ export function PowerCurve({ lines, pct }: { lines: CurveLine[]; pct?: { of: str
       <g className="pc-tip" pointerEvents="none">
         <line x1={x} x2={x} y1={PAD.t} y2={H - PAD.b} className="pc-cursor" />
         {rows.map((l) => (
-          <circle key={l.k} cx={x} cy={ly(l.curve[cur]!.w)} r={3.5} fill={l.color} stroke="#0f1115" strokeWidth={1.5} />
+          <circle key={l.k} cx={x} cy={ly(l.curve[cur]!.w)} r={3.5} fill={l.color} style={{ stroke: 'var(--card)' }} strokeWidth={1.5} />
         ))}
         <rect x={bx} y={PAD.t} width={bw} height={bh} rx={7} />
         <text x={bx + 8} y={PAD.t + 15} className="pc-tip-h">

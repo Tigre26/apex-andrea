@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { mapStyleDef } from '../lib/mapStyles';
 import { useMapStyle } from '../settings';
+import { PALETTE } from '../lib/theme';
 
 const W = 640;
 const H = 320;
@@ -72,7 +73,7 @@ export function StaticMap({ preview }: { preview?: number[] }) {
             <image key={`${t.x}-${t.y}-${t.px}`} href={style.tile(z, t.x, t.y)} x={t.px} y={t.py} width={TILE} height={TILE} />
           ))}
         <path d={d} fill="none" stroke="#0b0d12" strokeOpacity=".5" strokeWidth="6" strokeLinejoin="round" strokeLinecap="round" />
-        <path d={d} fill="none" stroke="#ff6a2b" strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" />
+        <path d={d} fill="none" stroke={PALETTE.track} strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" />
       </svg>
       <span className="static-map-credit">{style.credit}</span>
     </div>

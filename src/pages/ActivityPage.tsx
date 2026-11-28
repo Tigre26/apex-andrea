@@ -14,6 +14,7 @@ import { CHART_COLORS, ScrubChart, type ChartSeries } from '../components/ScrubC
 import { StaticMap } from '../components/StaticMap';
 import { useSettings } from '../settings';
 import { GRADE_LEGEND } from '../lib/colors';
+import { PALETTE } from '../lib/theme';
 import { PowerCurve, type CurveLine } from '../components/PowerCurve';
 import { bestCurve, isBike, periodSets, PERIODS, rideCurve } from '../lib/power';
 
@@ -82,6 +83,8 @@ export function ActivityPage() {
         )}
       </div>
 
+      {/* sul computer: mappa ferma a sinistra, dati a destra */}
+      <div className="act-main">
       <ActivityHeader
         act={act}
         onRename={async (name) => {
@@ -106,6 +109,7 @@ export function ActivityPage() {
       ) : (
         <div className="spinner" />
       )}
+      </div>
     </div>
   );
 }
@@ -262,7 +266,7 @@ function ActivityPowerCurve({ act }: { act: Activity }) {
   }, [user.uid, act]);
 
   const lines = useMemo(() => {
-    const out: CurveLine[] = [{ k: 'ride', label: 'Questa uscita', color: '#fc5200', curve: rideCurve(act), main: true }];
+    const out: CurveLine[] = [{ k: 'ride', label: 'Questa uscita', color: PALETTE.ride, curve: rideCurve(act), main: true }];
     if (!others) return out;
     // l'uscita stessa conta nei migliori (se è un record, la percentuale è 100%)
     const list = others.some((a) => a.id === act.id) ? others : [...others, act];

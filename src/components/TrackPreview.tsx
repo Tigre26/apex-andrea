@@ -1,4 +1,5 @@
 /** Miniatura della traccia, disegnata in SVG senza scaricare mappe. */
+import { PALETTE } from '../lib/theme';
 export function TrackPreview({ preview, size = 72 }: { preview?: number[]; size?: number }) {
   if (!preview || preview.length < 4) return <div className="track-preview empty" style={{ width: size, height: size }} />;
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -22,7 +23,7 @@ export function TrackPreview({ preview, size = 72 }: { preview?: number[]; size?
   const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${(ox + (x - minX) * scale).toFixed(1)},${(oy + (y - minY) * scale).toFixed(1)}`).join('');
   return (
     <svg className="track-preview" width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-      <path d={d} fill="none" stroke="#ff6a2b" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      <path d={d} fill="none" stroke={PALETTE.track} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }

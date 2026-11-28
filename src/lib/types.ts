@@ -1,3 +1,4 @@
+import type { CustomColors, ThemeMode } from './theme';
 import type { MapStyle } from './mapStyles';
 
 export type ActivitySource = 'fit' | 'strava' | 'garmin';
@@ -57,6 +58,10 @@ export interface Settings {
   maxHr?: number;
   /** Tipo di mappa predefinito. */
   mapStyle?: MapStyle;
+  /** Tema: scuro, chiaro o come il sistema. */
+  theme?: ThemeMode;
+  /** Colori personalizzati per tema. */
+  colors?: CustomColors;
 }
 
 

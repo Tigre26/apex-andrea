@@ -473,7 +473,7 @@ function PowerRadar({ bests, shown, ftp }: { bests: Record<PeriodKey, Bests>; sh
                     cy={y}
                     r={tip && tip.p === p && tip.k === k ? 5.5 : 3.5}
                     fill={color(p)}
-                    stroke="#0f1115"
+                    style={{ stroke: 'var(--card)' }}
                     strokeWidth={1.5}
                   />
                 </g>
