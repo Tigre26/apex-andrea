@@ -1,5 +1,6 @@
 // Segmenti: tratti di strada creati da un'uscita, riconosciuti automaticamente in tutte le altre.
 import {
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -34,8 +35,10 @@ export interface Segment {
   step: number;
   /** [sud, ovest, nord, est] */
   bbox: [number, number, number, number];
-  /** Le uscite importate fino a questo istante (importedAt) sono già state controllate. */
+  /** Vecchio sistema (non più usato): uscite importate fino a questo istante già controllate. */
   scannedAt: number;
+  /** Uscite già controllate per questo segmento (id). */
+  checked?: string[];
   /** Versione del formato dei passaggi (vedi EFFORTS_VERSION). */
   v?: number;
   effortCount?: number;
@@ -67,11 +70,35 @@ export interface Effort {
 }
 
 /** Distanza del punto di partenza/arrivo per riconoscere un passaggio (m). */
-const END_RADIUS = 35;
+const END_RADIUS = 50;
 /** Scostamento massimo dalla traccia del segmento (m). */
-const CORRIDOR = 40;
+const CORRIDOR = 50;
 /** Quota minima dei punti del segmento che il passaggio deve toccare. */
-const MIN_COVER = 0.9;
+const MIN_COVER = 0.85;
+
+/**
+ * Distanza progressiva calcolata dal GPS. La uso al posto di quella registrata dal ciclocomputer,
+ * che col sensore di velocità (circonferenza della ruota sbagliata) può differire anche del 10-20%.
+ */
+function gpsDistance(lat: Float64Array, lng: Float64Array): Float64Array {
+  // Conto solo gli spostamenti di almeno 15 m dall'ultimo punto fermo: così il "tremolio" del GPS
+  // (soprattutto in salita, piano) non gonfia la distanza.
+  const out = new Float64Array(lat.length);
+  let anchor = 0;
+  let total = 0;
+  for (let i = 1; i < lat.length; i++) {
+    const k = Math.cos((lat[i] * Math.PI) / 180) * 111_195;
+    const dx = (lng[i] - lng[anchor]) * k;
+    const dy = (lat[i] - lat[anchor]) * 111_195;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (Number.isFinite(d) && d >= 15) {
+      total += d;
+      anchor = i;
+    }
+    out[i] = total;
+  }
+  return out;
+}
 
 const segmentsCol = (uid: string) => collection(db, 'users', uid, 'segments');
 const segmentDoc = (uid: string, id: string) => doc(db, 'users', uid, 'segments', id);
@@ -144,8 +171,9 @@ function edgeDist(lat: Float64Array, lng: Float64Array, i: number, pLat: number,
 
 /** Trova i passaggi sul segmento in uno stream: coppie di indici [a, b]. */
 export function findEfforts(seg: Segment, s: Stream): { a: number; b: number }[] {
-  const { lat, lng, dist } = s;
-  if (!lat || !lng || !dist) return [];
+  const { lat, lng } = s;
+  if (!lat || !lng || s.n < 2) return [];
+  const dist = gpsDistance(lat, lng);
   const [sLat, sLng] = segStart(seg);
   const [eLat, eLng] = segEnd(seg);
   const out: { a: number; b: number }[] = [];
@@ -165,9 +193,10 @@ export function findEfforts(seg: Segment, s: Stream): { a: number; b: number }[]
       } else if (a >= 0) break;
     }
     if (a < 0) break;
-    // arrivo: dopo almeno l'80% della lunghezza, entro il 125% + 100 m
-    const minD = dist[a] + seg.distance * 0.8;
-    const maxD = dist[a] + seg.distance * 1.25 + 100;
+    // arrivo: dopo almeno il 70% della lunghezza, entro il 150% + 200 m
+    // (largo di proposito: a scartare i percorsi sbagliati ci pensa il controllo sulla traccia)
+    const minD = dist[a] + seg.distance * 0.7;
+    const maxD = dist[a] + seg.distance * 1.5 + 200;
     let b = -1;
     let bestB = Infinity;
     for (let j = a; j < last && dist[j] <= maxD; j++) {
@@ -180,7 +209,7 @@ export function findEfforts(seg: Segment, s: Stream): { a: number; b: number }[]
         }
       } else if (b >= 0) break;
     }
-    if (b > a && followsPath(seg, s, a, b)) {
+    if (b > a && followsPath(seg, lat, lng, dist, a, b)) {
       out.push({ a, b });
       i = Math.max(i, b);
     }
@@ -189,19 +218,16 @@ export function findEfforts(seg: Segment, s: Stream): { a: number; b: number }[]
 }
 
 /** Il tratto a..b dello stream segue la traccia del segmento? */
-function followsPath(seg: Segment, s: Stream, a: number, b: number): boolean {
-  const lat = s.lat!;
-  const lng = s.lng!;
-  const dist = s.dist!;
+function followsPath(seg: Segment, lat: Float64Array, lng: Float64Array, dist: Float64Array, a: number, b: number): boolean {
   const m = seg.points.length / 2;
   const from = Math.max(0, a - 1);
-  const to = Math.min(s.n - 1, b + 1);
+  const to = Math.min(lat.length - 1, b + 1);
   let p = from;
   let hits = 0;
   for (let k = 0; k < m; k++) {
     const pl = seg.points[2 * k];
     const pg = seg.points[2 * k + 1];
-    const limit = dist[a] + Math.min(k * seg.step, seg.distance) * 1.25 + 150;
+    const limit = dist[a] + Math.min(k * seg.step, seg.distance) * 1.5 + 250;
     let best = Infinity;
     let bestQ = p;
     for (let q = p; q < to && dist[q] <= limit; q++) {
@@ -221,9 +247,10 @@ function followsPath(seg: Segment, s: Stream, a: number, b: number): boolean {
 
 /**
  * Versione del formato dei passaggi: con la 2 si salvano tutti i passaggi, non solo il migliore;
- * con la 3 si riconoscono anche le tracce con pochi punti (registrazione "smart"). Cambiandola, i segmenti si ricontrollano da capo.
+ * con la 3 si riconoscono anche le tracce con pochi punti (registrazione "smart"); con la 4 si usa la distanza GPS,
+ * tolleranze più larghe e l'elenco delle uscite già controllate. Cambiandola, i segmenti si ricontrollano da capo.
  */
-export const EFFORTS_VERSION = 3;
+export const EFFORTS_VERSION = 4;
 
 /** Tutti i passaggi del segmento in un'uscita, in ordine di percorrenza. */
 export function effortsIn(seg: Segment, act: Activity, s: Stream): Effort[] {
@@ -355,11 +382,22 @@ export async function scanSegment(
   opts: { full?: boolean; signal?: AbortSignal } = {},
 ): Promise<ScanProgress> {
   const full = opts.full || needsFullScan(seg);
-  if (full) await deleteEfforts(uid, seg.id);
-  const since = full ? 0 : seg.scannedAt || 0;
+  if (full) {
+    await deleteEfforts(uid, seg.id);
+    await updateDoc(segmentDoc(uid, seg.id), { checked: [] });
+  }
+  // Controllo ogni uscita della zona non ancora controllata, qualunque sia l'ordine in cui è stata importata.
+  const checked = new Set(full ? [] : seg.checked ?? []);
   const acts = await allActivities(uid);
-  const watermark = acts.reduce((m, a) => Math.max(m, a.importedAt || 0), since);
-  const todo = acts.filter((a) => (a.importedAt || 0) > since && mayContain(seg, a));
+  const todo = acts.filter((a) => !checked.has(a.id) && mayContain(seg, a));
+  // salvo man mano le uscite controllate: se la ricerca si interrompe, riparte da dove era
+  let pending: string[] = [];
+  const flush = async () => {
+    if (!pending.length) return;
+    const ids = pending;
+    pending = [];
+    await updateDoc(segmentDoc(uid, seg.id), { checked: arrayUnion(...ids) }).catch(() => {});
+  };
   const prog: ScanProgress = { total: todo.length, done: 0, found: 0 };
   onProgress({ ...prog });
   // Più uscite alla volta: lo scaricamento è la parte lenta.
@@ -374,19 +412,18 @@ export async function scanSegment(
         const list = effortsIn(seg, act, s);
         await saveEfforts(uid, seg.id, list);
         prog.found += list.length;
+        pending.push(act.id);
       } catch {
-        /* uscita illeggibile: la saltiamo */
+        /* uscita illeggibile: la riproverà la prossima ricerca */
       }
       prog.done++;
       onProgress({ ...prog });
+      if (pending.length >= 20) await flush();
     }
   };
   await Promise.all(Array.from({ length: Math.min(SCAN_PARALLEL, todo.length) }, worker));
-  if (opts.signal?.aborted) {
-    await refreshSummary(uid, seg.id);
-    return prog;
-  }
-  await refreshSummary(uid, seg.id, { scannedAt: watermark, v: EFFORTS_VERSION });
+  await flush();
+  await refreshSummary(uid, seg.id, { v: EFFORTS_VERSION });
   return prog;
 }
 
@@ -463,14 +500,15 @@ export async function effortsForActivity(uid: string, act: Activity, s: Stream):
   for (const seg of segs) {
     let mine: Effort[];
     const stale = needsFullScan(seg);
-    if (!stale && (seg.scannedAt || 0) >= (act.importedAt || 0)) {
+    if (!stale && (seg.checked ?? []).includes(act.id)) {
       const snap = await getDocs(query(effortsCol(uid, seg.id), where('activityId', '==', act.id)));
       mine = snap.docs.map(withId);
     } else {
       mine = effortsIn(seg, act, s);
-      if (mine.length && !stale) {
-        await saveEfforts(uid, seg.id, mine);
-        await refreshSummary(uid, seg.id);
+      if (!stale) {
+        if (mine.length) await saveEfforts(uid, seg.id, mine);
+        await updateDoc(segmentDoc(uid, seg.id), { checked: arrayUnion(act.id) }).catch(() => {});
+        if (mine.length) await refreshSummary(uid, seg.id);
       }
     }
     if (!mine.length) continue;

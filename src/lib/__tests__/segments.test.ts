@@ -136,3 +136,18 @@ it('riconosce il passaggio anche con la registrazione "smart" (un punto ogni 60-
     expect(findEfforts(seg, sparse), `intervallo ${gap} m`).toHaveLength(1);
   }
 });
+
+it('riconosce il passaggio anche se la distanza del sensore di velocità è sbagliata del 25%', () => {
+  const seg = makeSegment();
+  const s = track([[45.535, 10.2155], ...ROAD, [45.6, 10.2]], 6);
+  const wrong: Stream = { ...s, dist: s.dist!.map((d) => d * 0.75) };
+  expect(findEfforts(seg, wrong)).toHaveLength(1);
+});
+
+it('riconosce il passaggio con il GPS spostato di 40 m, ma non una strada a 150 m', () => {
+  const seg = makeSegment();
+  const shift = (dLng: number): [number, number][] => [[45.535, 10.2155], ...ROAD, [45.6, 10.2]].map(([a, b]) => [a, b + dLng] as [number, number]);
+  // 0,0005° di longitudine ≈ 39 m a questa latitudine
+  expect(findEfforts(seg, track(shift(0.0005), 6))).toHaveLength(1);
+  expect(findEfforts(seg, track(shift(0.0019), 6))).toHaveLength(0);
+});
