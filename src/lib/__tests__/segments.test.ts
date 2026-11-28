@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { buildSegment, effortsIn, findEfforts, mayContain, type Segment } from '../segments';
+import { buildSegment, effortsIn, findEfforts, mayContain, missReason, type Segment } from '../segments';
 import { trackCells } from '../cells';
 import type { Stream } from '../stream';
 import type { Activity } from '../types';
@@ -150,4 +150,18 @@ it('riconosce il passaggio con il GPS spostato di 40 m, ma non una strada a 150 
   // 0,0005° di longitudine ≈ 39 m a questa latitudine
   expect(findEfforts(seg, track(shift(0.0005), 6))).toHaveLength(1);
   expect(findEfforts(seg, track(shift(0.0019), 6))).toHaveLength(0);
+});
+
+it('spiega perché un passaggio vicino non è stato contato', () => {
+  const seg = makeSegment();
+  const road: [number, number][] = [[45.535, 10.2155], ...ROAD, [45.6, 10.2]];
+  // contato: nessun motivo da segnalare
+  expect(missReason(seg, track(road, 6), 1)).toBeNull();
+  // al contrario
+  expect(missReason(seg, track([...road].reverse(), 6), 0)).toMatch(/senso opposto/);
+  // strada parallela a ~80 m
+  const shifted = road.map(([a, b]) => [a, b + 0.001] as [number, number]);
+  expect(missReason(seg, track(shifted, 6), 0)).toMatch(/dalla partenza/);
+  // lontano: non c'entra
+  expect(missReason(seg, track([[45.7, 10.5], [45.75, 10.5]], 6), 0)).toBeNull();
 });

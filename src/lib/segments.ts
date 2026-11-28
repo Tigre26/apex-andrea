@@ -39,10 +39,20 @@ export interface Segment {
   scannedAt: number;
   /** Uscite già controllate per questo segmento (id). */
   checked?: string[];
+  /** Uscite passate vicino al segmento ma senza passaggio contato, con il motivo (per capire le differenze con Strava). */
+  misses?: Miss[];
   /** Versione del formato dei passaggi (vedi EFFORTS_VERSION). */
   v?: number;
   effortCount?: number;
   bestTime?: number;
+}
+
+export interface Miss {
+  id: string;
+  name: string;
+  startTime: number;
+  tzOffset?: number;
+  why: string;
 }
 
 /** Un passaggio su un segmento (ogni volta che lo si percorre). */
@@ -248,9 +258,56 @@ function followsPath(seg: Segment, lat: Float64Array, lng: Float64Array, dist: F
 /**
  * Versione del formato dei passaggi: con la 2 si salvano tutti i passaggi, non solo il migliore;
  * con la 3 si riconoscono anche le tracce con pochi punti (registrazione "smart"); con la 4 si usa la distanza GPS,
- * tolleranze più larghe e l'elenco delle uscite già controllate. Cambiandola, i segmenti si ricontrollano da capo.
+ * tolleranze più larghe e l'elenco delle uscite già controllate; con la 5 si annotano le uscite vicine non contate.
+ * Cambiandola, i segmenti si ricontrollano da capo.
  */
-export const EFFORTS_VERSION = 4;
+export const EFFORTS_VERSION = 5;
+
+/**
+ * Perché un'uscita che passa vicino al segmento non ha (tutti) i passaggi? null se non c'entra.
+ * found = passaggi riconosciuti nell'uscita.
+ */
+export function missReason(seg: Segment, s: Stream, found: number): string | null {
+  const { lat, lng } = s;
+  if (!lat || !lng || s.n < 2) return null;
+  const dist = gpsDistance(lat, lng);
+  const [sLat, sLng] = segStart(seg);
+  const [eLat, eLng] = segEnd(seg);
+  const dEndAt = new Float64Array(s.n);
+  let dS = Infinity;
+  let dE = Infinity;
+  const entries: number[] = [];
+  let inside = false;
+  for (let i = 0; i < s.n - 1; i++) {
+    const ds = edgeDist(lat, lng, i, sLat, sLng).d;
+    const de = (dEndAt[i] = edgeDist(lat, lng, i, eLat, eLng).d);
+    if (ds < dS) dS = ds;
+    if (de < dE) dE = de;
+    // ogni volta che entra nel raggio della partenza (esce quando si allontana del doppio)
+    if (!inside && ds < END_RADIUS) {
+      inside = true;
+      entries.push(i);
+    } else if (inside && ds > END_RADIUS * 2) inside = false;
+  }
+  // passaggi "in avanti": dopo la partenza arriva all'arrivo entro una distanza ragionevole
+  let forward = 0;
+  for (const i of entries) {
+    const maxD = dist[i] + seg.distance * 1.5 + 200;
+    for (let j = i; j < s.n - 1 && dist[j] <= maxD; j++)
+      if (dist[j] >= dist[i] + seg.distance * 0.5 && dEndAt[j] < END_RADIUS) {
+        forward++;
+        break;
+      }
+  }
+  const m = (d: number) => `${Math.round(d)} m`;
+  if (found > 0) return forward > found ? `fa il segmento ${forward} volte, contati ${found} passaggi` : null;
+  if (dS > 300 && dE > 300) return null;
+  if (dS > END_RADIUS && dE > END_RADIUS) return `passa a ${m(dS)} dalla partenza e a ${m(dE)} dall'arrivo`;
+  if (dS > END_RADIUS) return `passa a ${m(dS)} dalla partenza (serve meno di ${END_RADIUS} m)`;
+  if (dE > END_RADIUS) return `passa a ${m(dE)} dall'arrivo (serve meno di ${END_RADIUS} m)`;
+  if (!forward) return 'passa da partenza e arrivo, ma nel senso opposto o non di seguito';
+  return "va dalla partenza all'arrivo, ma in mezzo la traccia si scosta dal segmento";
+}
 
 /** Tutti i passaggi del segmento in un'uscita, in ordine di percorrenza. */
 export function effortsIn(seg: Segment, act: Activity, s: Stream): Effort[] {
@@ -384,7 +441,7 @@ export async function scanSegment(
   const full = opts.full || needsFullScan(seg);
   if (full) {
     await deleteEfforts(uid, seg.id);
-    await updateDoc(segmentDoc(uid, seg.id), { checked: [] });
+    await updateDoc(segmentDoc(uid, seg.id), { checked: [], misses: [] });
   }
   // Controllo ogni uscita della zona non ancora controllata, qualunque sia l'ordine in cui è stata importata.
   const checked = new Set(full ? [] : seg.checked ?? []);
@@ -393,11 +450,17 @@ export async function scanSegment(
   const todo = acts.filter((a) => !checked.has(a.id) && a.hasGps);
   // salvo man mano le uscite controllate: se la ricerca si interrompe, riparte da dove era
   let pending: string[] = [];
+  let misses: Miss[] = [];
   const flush = async () => {
-    if (!pending.length) return;
+    if (!pending.length && !misses.length) return;
     const ids = pending;
+    const ms = misses;
     pending = [];
-    await updateDoc(segmentDoc(uid, seg.id), { checked: arrayUnion(...ids) }).catch(() => {});
+    misses = [];
+    const upd: Record<string, unknown> = {};
+    if (ids.length) upd.checked = arrayUnion(...ids);
+    if (ms.length) upd.misses = arrayUnion(...ms);
+    await updateDoc(segmentDoc(uid, seg.id), upd).catch(() => {});
   };
   const prog: ScanProgress = { total: todo.length, done: 0, found: 0 };
   onProgress({ ...prog });
@@ -414,6 +477,12 @@ export async function scanSegment(
         await saveEfforts(uid, seg.id, list);
         prog.found += list.length;
         pending.push(act.id);
+        const why = missReason(seg, s, list.length);
+        if (why) {
+          const m: Miss = { id: act.id, name: act.name, startTime: act.startTime, why };
+          if (act.tzOffset != null) m.tzOffset = act.tzOffset;
+          misses.push(m);
+        }
       } catch {
         /* uscita illeggibile: la riproverà la prossima ricerca */
       }

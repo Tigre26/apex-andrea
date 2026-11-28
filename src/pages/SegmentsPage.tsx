@@ -262,6 +262,36 @@ export function SegmentPage() {
           </>
         )}
       </section>
+
+      {!scanning && seg.misses && seg.misses.length > 0 && (
+        <section className="act-section">
+          <details className="misses">
+            <summary>
+              <h2>
+                Uscite vicine non contate<span className="lb-count"> · {seg.misses.length}</span>
+              </h2>
+            </summary>
+            <p className="muted section-hint">
+              Uscite che passano vicino al segmento ma senza un passaggio riconosciuto, con il motivo. Se Strava conta un
+              passaggio che qui manca, cercalo in questo elenco.
+            </p>
+            <ul className="miss-list">
+              {[...seg.misses]
+                .sort((a, b) => b.startTime - a.startTime)
+                .map((m) => (
+                  <li key={m.id}>
+                    <Link to={`/uscita/${m.id}`}>
+                      <span className="miss-head">
+                        <b>{shortDate(m.startTime, m.tzOffset)}</b> <span className="muted">{m.name}</span>
+                      </span>
+                      <small>{m.why}</small>
+                    </Link>
+                  </li>
+                ))}
+            </ul>
+          </details>
+        </section>
+      )}
     </div>
   );
 }
