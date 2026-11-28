@@ -451,6 +451,16 @@ function EffortAnalysis({ seg, effort, rank }: { seg: Segment; effort: Effort; r
           {data.s.dist && (
             <ScrubChart x={data.s.dist} xFmt={(v) => `${km(v)} km`} from={effort.a} to={effort.b} series={series} panelHeight={66} />
           )}
+          {(!data.s.pow || !data.s.cad) && (
+            <p className="muted section-hint" style={{ marginTop: '.5rem' }}>
+              {!data.s.pow && !data.s.cad
+                ? 'Questa uscita è stata registrata senza misuratore di potenza e senza sensore di cadenza.'
+                : !data.s.pow
+                  ? 'Questa uscita è stata registrata senza misuratore di potenza.'
+                  : 'Questa uscita è stata registrata senza sensore di cadenza.'}{' '}
+              Tocca un passaggio con i watt nell'elenco per vederli nel grafico.
+            </p>
+          )}
           <div className="stat-grid">
             <Stat l="Tempo" v={duration(effort.elapsed)} />
             <Stat l="Velocità media" v={`${kmh(effort.avgSpeed)} km/h`} />
