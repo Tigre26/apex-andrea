@@ -21,12 +21,20 @@ import { CHART_COLORS, ScrubChart, type ChartSeries } from '../components/ScrubC
 import { getActivity, loadStream } from '../lib/db';
 import { derive, smoothTime, type Derived } from '../lib/metrics';
 import type { Stream } from '../lib/stream';
+import { matches, normalize } from '../lib/search';
+
+/** Ricerca nei segmenti: resta scritta tornando indietro da un segmento. */
+let segQuery = '';
 
 /** Elenco dei segmenti. */
 export function SegmentsPage() {
   const user = useUser();
   const [segs, setSegs] = useState<Segment[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [q, setQ] = useState(segQuery);
+  useEffect(() => {
+    segQuery = q;
+  }, [q]);
   useEffect(() => {
     listSegments(user.uid)
       .then(setSegs)
@@ -49,11 +57,37 @@ export function SegmentsPage() {
       </div>
     );
 
+  const shown = q.trim() ? segs.filter((s) => matches(q, normalize(s.name))) : segs;
+
   return (
     <div className="feed">
       <h1>Segmenti</h1>
+      <div className="feed-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2" />
+          <path d="M15.5 15.5L21 21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Cerca un segmento per nome"
+          aria-label="Cerca un segmento per nome"
+          enterKeyHint="search"
+        />
+        {q && (
+          <button className="feed-search-clear" onClick={() => setQ('')} aria-label="Cancella la ricerca">
+            ×
+          </button>
+        )}
+      </div>
+      {q.trim() && (
+        <p className="muted feed-found">
+          {shown.length === 0 ? 'Nessun segmento trovato.' : shown.length === 1 ? '1 segmento trovato' : `${shown.length} segmenti trovati`}
+        </p>
+      )}
       <ul className="feed-list">
-        {segs.map((s) => (
+        {shown.map((s) => (
           <li key={s.id}>
             <Link to={`/segmento/${s.id}`} className="feed-card">
               <h2 className="feed-title">{s.name}</h2>
