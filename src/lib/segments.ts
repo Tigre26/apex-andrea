@@ -389,7 +389,8 @@ export async function scanSegment(
   // Controllo ogni uscita della zona non ancora controllata, qualunque sia l'ordine in cui è stata importata.
   const checked = new Set(full ? [] : seg.checked ?? []);
   const acts = await allActivities(uid);
-  const todo = acts.filter((a) => !checked.has(a.id) && mayContain(seg, a));
+  // Tutte le uscite con il GPS, nessuna esclusa in anticipo: più lento la prima volta, ma non salta niente.
+  const todo = acts.filter((a) => !checked.has(a.id) && a.hasGps);
   // salvo man mano le uscite controllate: se la ricerca si interrompe, riparte da dove era
   let pending: string[] = [];
   const flush = async () => {
@@ -495,7 +496,7 @@ export interface ActivityEffort {
 
 /** Tutti i passaggi sui segmenti in un'uscita (calcolandoli al volo se l'uscita è più recente dell'ultimo controllo). */
 export async function effortsForActivity(uid: string, act: Activity, s: Stream): Promise<ActivityEffort[]> {
-  const segs = (await listSegments(uid)).filter((g) => mayContain(g, act));
+  const segs = act.hasGps ? await listSegments(uid) : [];
   const out: ActivityEffort[] = [];
   for (const seg of segs) {
     let mine: Effort[];
