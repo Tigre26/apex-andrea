@@ -16,6 +16,10 @@ Stack: Vite + React + TypeScript, Firebase (Hosting, Auth Google, Firestore), Le
   - asse in distanza o tempo, smussatura 1/3/10/30 s.
 - Impostazioni: FTP, peso, FC massima.
 
+## Una copia per un'altra persona
+
+Vedi [GUIDA-COPIA.md](GUIDA-COPIA.md): progetto Firebase, ponte Garmin e dati tutti separati.
+
 ## Primo avvio
 
 1. Nella [console Firebase](https://console.firebase.google.com) crea il progetto (piano Blaze) e poi:
