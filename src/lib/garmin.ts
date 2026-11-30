@@ -55,7 +55,7 @@ class ProxyError extends Error {
 }
 
 async function call(path: string): Promise<Response> {
-  if (!garminConfigured) throw new Error('Collegamento Garmin non configurato (lancia collega-garmin.bat)');
+  if (!garminConfigured) throw new Error('Collegamento Garmin non configurato (nel Terminale: bash collega-garmin.command)');
   const user = auth.currentUser;
   if (!user) throw new Error('Accesso richiesto');
   const token = await user.getIdToken();

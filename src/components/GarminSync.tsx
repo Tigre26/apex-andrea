@@ -29,7 +29,7 @@ export function GarminSyncCard() {
       <div className="card">
         <h3>Garmin Connect</h3>
         <p className="muted">
-          Il collegamento automatico non è ancora configurato: sul PC lancia <code>collega-garmin.bat</code>.
+          Il collegamento automatico non è ancora configurato: sul Mac, nel Terminale dentro la cartella dell'app, scrivi <code>bash collega-garmin.command</code> (vedi la guida, punto 5).
         </p>
       </div>
     );
