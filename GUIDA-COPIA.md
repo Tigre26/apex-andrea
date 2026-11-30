@@ -2,7 +2,9 @@
 
 Questa guida serve a chi vuole la **sua** Apex, separata da quella dell'autore. Avrà il suo indirizzo web, il suo database Firebase e, se usa Garmin, il suo ponte Garmin. I dati restano solo suoi e non costa niente: bastano i piani gratuiti di Firebase (Spark) e di Cloudflare.
 
-Ci vogliono circa 30–45 minuti. Serve un PC Windows.
+Ci vogliono circa 30–45 minuti. Va bene un PC Windows o un Mac.
+
+> **Su Mac:** al posto dei file `.bat` usa quelli con lo stesso nome che finiscono in `.command` (`deploy.command`, `imposta-proprietario.command`, `collega-garmin.command`); al posto di PowerShell usa il Terminale, e per incollare usa Cmd+V. C'è anche il PDF `Guida-Apex-copia-Mac.pdf`.
 
 ---
 
