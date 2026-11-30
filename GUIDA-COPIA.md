@@ -11,12 +11,12 @@ Ci vogliono circa 30–45 minuti. Va bene un PC Windows o un Mac.
 ## 0. Cosa serve
 
 - Un **account Google**: sarà il proprietario dell'app e ci si accede.
-- Un **account GitHub**, per tenere il codice e ricevere gli aggiornamenti.
+- Un **account GitHub** (https://github.com/signup), per tenere il codice e ricevere gli aggiornamenti.
 - Installati sul PC:
   - [Node.js](https://nodejs.org), la versione **LTS**;
   - [Git](https://git-scm.com/download/win), con le opzioni predefinite.
 - Solo per la sincronizzazione automatica con Garmin:
-  - un **account Cloudflare** gratuito;
+  - un **account Cloudflare** gratuito (https://dash.cloudflare.com/sign-up);
   - la propria chiave **Garmin Connect Personal API**.
 
   Senza Garmin l'app funziona lo stesso: le uscite si importano dai file (FIT, GPX, ZIP dell'export Garmin o Strava).
@@ -67,7 +67,7 @@ Sul telefono apri l'indirizzo in Chrome → menu ⋮ → **Installa app**.
 
 ## 5. (Facoltativo) Collegare Garmin
 
-1. Procurati la tua chiave Garmin Connect Personal API e tienila a portata di mano. Non salvarla in nessun file della cartella.
+1. Entra in Garmin Connect dal browser, apri https://connect.garmin.com/app/settings/personalApiToken, crea la chiave (se non c'è) e copiala. Non salvarla in nessun file della cartella.
 2. Fai doppio clic su **`collega-garmin.bat`**. Lo script:
    - fa accedere a Cloudflare;
    - pubblica il ponte;
