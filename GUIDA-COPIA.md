@@ -4,7 +4,7 @@ Questa guida serve a chi vuole la **sua** Apex, separata da quella dell'autore. 
 
 Ci vogliono circa 30–45 minuti. Va bene un PC Windows o un Mac.
 
-> **Su Mac:** al posto dei file `.bat` usa quelli con lo stesso nome che finiscono in `.command` (`deploy.command`, `imposta-proprietario.command`, `collega-garmin.command`); al posto di PowerShell usa il Terminale, e per incollare usa Cmd+V. C'è anche il PDF `Guida-Apex-copia-Mac.pdf`.
+> **Su Mac:** al posto dei file `.bat` usa quelli con lo stesso nome che finiscono in `.command` (`deploy.command`, `imposta-proprietario.command`, `collega-garmin.command`); al posto di PowerShell usa il Terminale, e per incollare usa Cmd+V. C'è anche il PDF `Guida-Apex-copia-Mac.pdf`, che non richiede nessun account GitHub: l'app si scarica come ZIP da https://github.com/Tigre26/apex_app/archive/refs/heads/claude/bold-pasteur-avlvwd.zip e si aggiorna con `bash aggiorna.command`, che tiene la propria configurazione.
 
 ---
 

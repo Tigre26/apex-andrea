@@ -20,7 +20,7 @@ if ! command -v node >/dev/null 2>&1; then
   errore
 fi
 
-if command -v git >/dev/null 2>&1; then
+if [ -d .git ] && command -v git >/dev/null 2>&1; then
   echo "[1/5] Scarico gli aggiornamenti del codice..."
   git pull --ff-only
 fi
