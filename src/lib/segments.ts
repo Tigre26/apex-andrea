@@ -525,8 +525,17 @@ export async function scanSegment(
   };
   await Promise.all(Array.from({ length: Math.min(SCAN_PARALLEL, todo.length) }, worker));
   await flush();
-  await refreshSummary(uid, seg.id, { v: EFFORTS_VERSION });
+  // niente da controllare: nessuna scrittura
+  if (full || todo.length) await refreshSummary(uid, seg.id, { v: EFFORTS_VERSION });
   return prog;
+}
+
+/**
+ * Dopo un'importazione (Garmin o file) cerca i segmenti nelle uscite nuove, uno alla volta,
+ * così classifiche e conteggi sono già aggiornati quando si apre un segmento.
+ */
+export async function scanNewRides(uid: string) {
+  for (const seg of await listSegments(uid)) await startScan(uid, seg).catch(() => {});
 }
 
 const SCAN_PARALLEL = 6;
@@ -538,17 +547,19 @@ interface ScanJob {
   progress: ScanProgress | null;
   promise: Promise<void>;
   ac: AbortController;
-  listeners: Set<(p: ScanProgress | null, running: boolean) => void>;
 }
 const jobs = new Map<string, ScanJob>();
+type ScanWatcher = (p: ScanProgress | null, running: boolean) => void;
+/** Chi segue ogni segmento: resta anche fra una ricerca e l'altra (es. pagina aperta mentre arriva un'uscita nuova). */
+const watchers = new Map<string, Set<ScanWatcher>>();
 
 /** Avvia (o riprende, se è già in corso) la ricerca del segmento nelle uscite. */
 export function startScan(uid: string, seg: Segment, full = false): Promise<void> {
   const running = jobs.get(seg.id);
   if (running && !full) return running.promise;
   running?.ac.abort();
-  const job: ScanJob = { progress: null, promise: Promise.resolve(), ac: new AbortController(), listeners: running?.listeners ?? new Set() };
-  const emit = (on: boolean) => job.listeners.forEach((l) => l(job.progress, on));
+  const job: ScanJob = { progress: null, promise: Promise.resolve(), ac: new AbortController() };
+  const emit = (on: boolean) => watchers.get(seg.id)?.forEach((l) => l(job.progress, on));
   job.promise = scanSegment(
     uid,
     seg,
@@ -560,7 +571,9 @@ export function startScan(uid: string, seg: Segment, full = false): Promise<void
   )
     .then(() => undefined)
     .finally(() => {
-      if (jobs.get(seg.id) === job) jobs.delete(seg.id);
+      // una ricerca interrotta da una nuova non deve far credere che sia tutto finito
+      if (jobs.get(seg.id) !== job) return;
+      jobs.delete(seg.id);
       emit(false);
     });
   jobs.set(seg.id, job);
@@ -569,15 +582,15 @@ export function startScan(uid: string, seg: Segment, full = false): Promise<void
 }
 
 /** Segue l'avanzamento della ricerca di un segmento. Restituisce la funzione per smettere. */
-export function watchScan(sid: string, cb: (p: ScanProgress | null, running: boolean) => void): () => void {
-  let job = jobs.get(sid);
-  if (job) {
-    job.listeners.add(cb);
-    cb(job.progress, true);
-  }
+export function watchScan(sid: string, cb: ScanWatcher): () => void {
+  let set = watchers.get(sid);
+  if (!set) watchers.set(sid, (set = new Set()));
+  set.add(cb);
+  const job = jobs.get(sid);
+  if (job) cb(job.progress, true);
   return () => {
-    job = jobs.get(sid);
-    job?.listeners.delete(cb);
+    set!.delete(cb);
+    if (!set!.size) watchers.delete(sid);
   };
 }
 

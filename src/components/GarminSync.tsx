@@ -2,12 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useUser } from '../auth';
 import { garminConfigured, getGarminMeta, syncGarmin, type GarminProgress } from '../lib/garmin';
-import { listSegments, startScan } from '../lib/segments';
-
-/** Dopo un'importazione cerca i segmenti nelle uscite nuove, uno alla volta, così classifiche e conteggi sono già aggiornati. */
-async function scanNewRides(uid: string) {
-  for (const seg of await listSegments(uid)) await startScan(uid, seg).catch(() => {});
-}
+import { scanNewRides } from '../lib/segments';
 
 /** Pannello "Garmin Connect" nella pagina Importa. */
 export function GarminSyncCard() {

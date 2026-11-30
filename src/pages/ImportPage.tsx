@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useUser } from '../auth';
 import { runImport, type ImportProgress } from '../lib/importer';
 import { GarminSyncCard } from '../components/GarminSync';
+import { scanNewRides } from '../lib/segments';
 
 export function ImportPage() {
   const user = useUser();
@@ -19,12 +20,23 @@ export function ImportPage() {
     setFatal(null);
     const ac = new AbortController();
     abortRef.current = ac;
+    let imported = 0;
     try {
-      await runImport(user.uid, files, setProg, ac.signal);
+      await runImport(
+        user.uid,
+        files,
+        (p) => {
+          imported = p.imported;
+          setProg(p);
+        },
+        ac.signal,
+      );
     } catch (e) {
       setFatal((e as Error).message);
     } finally {
       setRunning(false);
+      // uscite nuove: aggiorno subito le classifiche dei segmenti
+      if (imported > 0) scanNewRides(user.uid).catch(() => {});
     }
   }
 

@@ -9,6 +9,7 @@ import {
   listSegments,
   renameSegment,
   startScan,
+  needsFullScan,
   stopScan,
   watchScan,
   type Effort,
@@ -147,6 +148,11 @@ export function SegmentPage() {
   const unwatch = useRef<(() => void) | null>(null);
   function runScan(s: Segment, full = false) {
     const p = startScan(user.uid, s, full);
+    follow(s);
+    p.then(() => reload()).catch((e) => setError((e as Error).message));
+  }
+  /** Segue una ricerca già in corso (es. partita dopo un'importazione) e a fine ricerca ricarica la classifica. */
+  function follow(s: Segment, reloadAtEnd = false) {
     unwatch.current?.();
     let lastFound = 0;
     unwatch.current = watchScan(s.id, (prog, running) => {
@@ -157,8 +163,8 @@ export function SegmentPage() {
         lastFound = prog.found;
         listEfforts(user.uid, s.id).then(setEfforts).catch(() => {});
       }
+      if (!running && reloadAtEnd) reload().catch(() => {});
     });
-    p.then(() => reload()).catch((e) => setError((e as Error).message));
   }
 
   useEffect(() => {
@@ -166,8 +172,12 @@ export function SegmentPage() {
     (async () => {
       try {
         const s = await reload();
-        // controlla subito le uscite importate dopo l'ultimo controllo
-        if (alive && s) runScan(s);
+        // La ricerca nelle uscite parte solo quando se ne importano di nuove (o se il segmento va aggiornato
+        // al formato nuovo): aprire un segmento non rilegge niente. Se una ricerca è già in corso, la seguo.
+        if (alive && s) {
+          if (needsFullScan(s)) runScan(s);
+          else follow(s, true);
+        }
       } catch (e) {
         if (alive) setError((e as Error).message);
       }
