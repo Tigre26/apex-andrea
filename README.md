@@ -1,3 +1,7 @@
+# Apex · versione di Andrea
+
+> Questa è la copia di Apex per Andrea, separata da quella originale. Per installarla o aggiornarla su Mac segui **[Guida-Apex-Andrea-Mac.pdf](Guida-Apex-Andrea-Mac.pdf)**: si scarica come ZIP da https://github.com/Tigre26/apex-andrea/archive/refs/heads/main.zip e si aggiorna con `bash aggiorna.command`.
+
 # Apex
 
 App personale in stile Strava Premium, per un solo utente. È una PWA (installabile su Android dal browser e usabile dal PC) su Firebase.
