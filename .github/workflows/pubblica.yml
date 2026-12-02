@@ -1,0 +1,59 @@
+# Pubblica da sola l'app di Andrea ogni volta che arriva una modifica su main.
+# Serve il segreto FIREBASE_SERVICE_ACCOUNT (chiave JSON di un account di servizio del progetto Firebase di Andrea,
+# con il ruolo "Amministratore Firebase"). Facoltativa la variabile GARMIN_PROXY_URL (indirizzo del suo ponte Garmin).
+# Pubblica solo l'app (hosting): le regole del database restano quelle che Andrea ha pubblicato dal suo Mac.
+name: Pubblica l'app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pubblica
+  cancel-in-progress: false
+
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Chiave di Firebase
+        env:
+          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::warning::Manca il segreto FIREBASE_SERVICE_ACCOUNT: l'app non viene pubblicata."
+            echo "SALTA=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          printf '%s' "$KEY" > "$RUNNER_TEMP/chiave.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/chiave.json" >> "$GITHUB_ENV"
+          P=$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).project_id)" "$RUNNER_TEMP/chiave.json")
+          echo "Progetto Firebase: $P"
+          printf '{ "projects": { "default": "%s" } }\n' "$P" > .firebaserc
+
+      - uses: actions/setup-node@v4
+        if: env.SALTA != '1'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Dipendenze
+        if: env.SALTA != '1'
+        run: npm ci --no-audit --no-fund
+
+      - name: Configurazione dell'app
+        if: env.SALTA != '1'
+        env:
+          PROXY: ${{ vars.GARMIN_PROXY_URL }}
+        run: |
+          node scripts/setup-env.mjs
+          printf '{\n  "proxyUrl": "%s"\n}\n' "$PROXY" > src/garmin-config.json
+
+      - name: Costruisco e pubblico
+        if: env.SALTA != '1'
+        run: |
+          npm run build
+          npx firebase deploy --only hosting --non-interactive
